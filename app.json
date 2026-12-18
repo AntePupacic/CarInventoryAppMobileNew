@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Auto dijelovi",
+    "slug": "CarInventoryAppMobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Kamera se koristi za fotografiranje dijelova.",
+        "NSPhotoLibraryUsageDescription": "Galerija se koristi za odabir slike dijela."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F2742",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "hr.autodijelovi.inventar",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Galerija se koristi za odabir slike dijela.",
+          "cameraPermission": "Kamera se koristi za fotografiranje dijelova."
+        }
+      ],
+      "expo-font",
+      "expo-secure-store"
+    ],
+    "scheme": "autodijelovi",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "22e5f12d-4d0e-4f5a-bc90-afc65d755385"
+      }
+    },
+    "owner": "antpupac"
+  }
+}
