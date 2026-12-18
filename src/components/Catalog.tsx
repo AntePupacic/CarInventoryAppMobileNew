@@ -159,7 +159,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
-          title: cat ? cat.name : categoryId ? 'Kategorija' : 'Auto dijelovi',
+          title: cat ? cat.name : categoryId ? 'Kategorija' : 'Auto dijelovi Bogdan',
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               {exporting ? <ActivityIndicator color="#fff" /> : <IconButton icon="download-outline" label="Izvoz u Excel" onPress={exportExcel} />}
@@ -171,7 +171,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
                   { label: 'Karakteristike', icon: 'list-outline', onPress: () => router.push('/admin/attributes') },
                   { label: 'Proizvođači', icon: 'business-outline', onPress: () => router.push('/admin/manufacturers') },
                   { label: 'Vozila', icon: 'car-outline', onPress: () => router.push('/admin/vehicles') },
-                  { label: 'Postavke i kopija', icon: 'settings-outline', onPress: () => router.push('/settings') },
+                  { label: 'Postavke', icon: 'settings-outline', onPress: () => router.push('/settings') },
                 ]} />
               ) : null}
             </View>

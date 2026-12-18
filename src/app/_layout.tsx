@@ -1,11 +1,12 @@
-import { Stack } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LoginScreen } from '@/components/LoginScreen';
 import { Button, colors, Empty, Loading } from '@/components/ui';
 import { useStore } from '@/store';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
+import { isUnavailable, SERVER_UNAVAILABLE } from '@/api';
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
@@ -19,7 +20,7 @@ export default function RootLayout() {
     let alive = true;
     useStore.getState().restoreSession().then(
       () => { if (alive) setReady(true); },
-      (e) => { if (alive) setError(e instanceof Error ? e.message : String(e)); },
+      (e) => { if (alive) setError(isUnavailable(e) ? SERVER_UNAVAILABLE : e instanceof Error ? e.message : String(e)); },
     );
     return () => { alive = false; };
   }, [attempt]);
@@ -28,12 +29,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="light" />
       {error ? (
-        <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
-          <Empty>Nije moguće spojiti se na poslužitelj: {error}</Empty>
-          <Button title="Pokušaj ponovno" onPress={() => { setError(null); setAttempt((n) => n + 1); }} />
-          <Button title="Prijava / promjena poslužitelja" variant="secondary" style={{ marginTop: 8 }}
-            onPress={() => { useStore.getState().logout().finally(() => { setError(null); setReady(true); }); }} />
-        </View>
+        <ErrorScreen message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
       ) : !ready ? (
         <Loading text="Spajam se na poslužitelj…" />
       ) : !user ? (
@@ -47,7 +43,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.bg },
           }}
         >
-          <Stack.Screen name="index" options={{ title: 'Auto dijelovi' }} />
+          <Stack.Screen name="index" options={{ title: 'Auto dijelovi Bogdan' }} />
           <Stack.Screen name="category/[id]" options={{ title: 'Kategorija' }} />
           <Stack.Screen name="part/[id]" options={{ title: 'Dio' }} />
           <Stack.Screen name="part/edit" options={{ title: 'Dio' }} />
@@ -67,4 +63,19 @@ export default function RootLayout() {
       )}
     </GestureHandlerRootView>
   );
+}
+
+function ErrorScreen({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
+      <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text, textAlign: 'center', marginBottom: 8 }}>{message}</Text>
+      <Empty>Pokušajte ponovno za trenutak.</Empty>
+      <Button title="Pokušaj ponovno" onPress={onRetry} />
+    </View>
+  );
+}
+
+/** Neočekivana greška pri prikazu ekrana – umjesto rušenja aplikacije prikazuje poruku. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <ErrorScreen message={isUnavailable(error) ? SERVER_UNAVAILABLE : 'Došlo je do greške.'} onRetry={() => { void retry(); }} />;
 }

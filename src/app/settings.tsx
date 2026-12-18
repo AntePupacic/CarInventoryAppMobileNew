@@ -3,8 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { FormModal } from '@/components/modals';
 import { Button, Card, Checkbox, colors, confirm, Label, Muted, notify, SectionTitle, showError, useBottomPadding } from '@/components/ui';
-import { createUser, downloadBackup, getAppInfo, getServer, listUsers, setUserActive } from '@/api';
-import { shareFile, stampedName } from '@/files';
+import { createUser, getAppInfo, listUsers, setUserActive } from '@/api';
 import { fmtDateTime } from '@/logic/text';
 import { useApi, useStore } from '@/store';
 
@@ -15,19 +14,11 @@ export default function SettingsScreen() {
   const bump = useStore((s) => s.bump);
   const [pwOpen, setPwOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
   const bottom = useBottomPadding();
   const isAdmin = !!user?.is_admin;
   // popis korisnika smije vidjeti samo administrator (API ostalima vraća 403)
   const users = useApi(isAdmin ? listUsers : null, [isAdmin]);
   const info = useApi(getAppInfo, []);
-
-  const backup = async () => {
-    setBusy('Preuzimam sigurnosnu kopiju s poslužitelja…');
-    try {
-      await shareFile(stampedName('inventar-backup', 'dump'), await downloadBackup(), 'application/octet-stream');
-    } catch (e) { showError(e); } finally { setBusy(null); }
-  };
 
   const logoutAll = async () => {
     if (!(await confirm('Odjaviti se sa svih uređaja? Svi uređaji (i ovaj) morat će se ponovno prijaviti.', 'Odjavi sve'))) return;
@@ -69,25 +60,9 @@ export default function SettingsScreen() {
       <Muted>Kvačica = korisnik se smije prijaviti. Korisnike dodaje i (de)aktivira samo administrator.</Muted>
       </>) : null}
 
-      <SectionTitle>Poslužitelj</SectionTitle>
-      <Card>
-        <Muted>
-          Podaci se nalaze na poslužitelju ({getServer()}){info.data ? `, baza ${info.data.database}` : ''} i zajednički su za
-          sve korisnike i uređaje. Sigurnosna kopija je datoteka pg_dump (vraća se na poslužitelju naredbom pg_restore).
-        </Muted>
-        <View style={{ gap: 8, marginTop: 14 }}>
-          <Button title="Preuzmi / pošalji sigurnosnu kopiju" icon="cloud-download-outline" variant="navy" onPress={backup} disabled={!!busy} />
-        </View>
-        {busy ? (
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 12 }}>
-            <ActivityIndicator color={colors.primary} /><Text style={{ color: colors.muted }}>{busy}</Text>
-          </View>
-        ) : null}
-      </Card>
-
       <SectionTitle>O aplikaciji</SectionTitle>
       <Card>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>Auto dijelovi – Inventar</Text>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>Auto dijelovi Bogdan</Text>
         <Muted>Verzija {Constants.expoConfig?.version ?? '1.0.0'}{info.data ? ` · API ${info.data.version}` : ''}</Muted>
       </Card>
 

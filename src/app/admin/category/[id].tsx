@@ -6,9 +6,9 @@ import { FormModal, SelectModal } from '@/components/modals';
 import {
   Button, Card, Checkbox, colors, confirm, Empty, Field, Loading, Muted, notify, SearchBar, SectionTitle, SelectField, showError, Tag, useBottomPadding,
 } from '@/components/ui';
-import { categoryAttributeIds, deleteCategory, effectiveAttributes, listAttributes, saveCategory, setCategoryAttributes } from '@/api';
+import { categoryAttributeIds, categoryDeletePreview, type CategoryDeletePreview, deleteCategory, effectiveAttributes, listAttributes, saveCategory, setCategoryAttributes } from '@/api';
 import { DATA_TYPES } from '@/logic/labels';
-import { fold } from '@/logic/text';
+import { fmtMoney, fmtNum, fold, partsWord, plural } from '@/logic/text';
 import { useApi, useCategoryTree, useStore, type CategoryTree } from '@/store';
 
 /** Uređivanje kategorije: naziv, nadređena kategorija, redoslijed i karakteristike. */
@@ -53,13 +53,14 @@ function CategoryEditor({ catId, tree }: { catId: number; tree: CategoryTree }) 
     } catch (e) { showError(e); }
   };
   const remove = async () => {
-    const subs = c.children.length ? ` i sve njene podkategorije (${c.children.length})` : '';
-    if (!(await confirm(`Obrisati kategoriju „${c.name}”${subs}?`))) return;
+    let p: CategoryDeletePreview;
+    try { p = await categoryDeletePreview(catId); } catch (e) { showError(e); return; }
+    if (!(await confirm(deleteWarning(p), 'Obriši sve'))) return;
     try {
-      await deleteCategory(catId);
+      const deleted = await deleteCategory(catId);
       router.back();
       bump();
-      notify('Kategorija je obrisana.');
+      notify(deleted ? `Kategorija je obrisana (obrisano ${fmtNum(deleted)} ${partsWord(deleted)}).` : 'Kategorija je obrisana.');
     } catch (e) { showError(e); }
   };
   const toggle = async (attrId: number, on: boolean) => {
@@ -137,3 +138,20 @@ const styles = StyleSheet.create({
   inherited: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 8 },
   type: { fontSize: 12, color: colors.muted },
 });
+
+/** Upozorenje prije brisanja kategorije: što se briše i koji su rizici. */
+function deleteWarning(p: CategoryDeletePreview): string {
+  if (!p.parts && !p.subcategories) return `Obrisati kategoriju „${p.name}”? Kategorija je prazna.`;
+  const lines = [`Obrisati kategoriju „${p.name}”?`, '', 'Zajedno s njom TRAJNO se briše:'];
+  if (p.subcategories) lines.push(`• ${p.subcategories} ${plural(p.subcategories, 'podkategorija', 'podkategorije', 'podkategorija')}`);
+  if (p.parts) lines.push(`• ${fmtNum(p.parts)} ${partsWord(p.parts)}`);
+  if (p.parts) {
+    lines.push('', 'Rizici:');
+    if (p.in_stock) lines.push(`• ${fmtNum(p.in_stock)} ${partsWord(p.in_stock)} još ima na zalihi (${fmtNum(p.quantity)} kom, vrijednost ${fmtMoney(p.value)}) – zaliha se otpisuje na 0`);
+    if (p.on_web) lines.push(`• ${fmtNum(p.on_web)} ${partsWord(p.on_web)} nestaje s web stranice`);
+    lines.push('• brišu se i slike, OE brojevi, vozila, karakteristike i veze tih dijelova');
+    lines.push('• povijest zaliha ostaje (kao otpis)');
+  }
+  lines.push('', 'Ovo se NE MOŽE poništiti.');
+  return lines.join('\n');
+}

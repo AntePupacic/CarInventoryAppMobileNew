@@ -81,6 +81,7 @@ export class ApiError extends Error {
 }
 
 async function errorFrom(res: Response): Promise<ApiError> {
+  if (res.status === 502 || res.status === 503 || res.status === 504) return new ApiError('Poslužitelj nije dostupan.', res.status);
   let msg = `Greška poslužitelja (${res.status}).`;
   try {
     const body = await res.json();
@@ -92,12 +93,25 @@ async function errorFrom(res: Response): Promise<ApiError> {
 async function rawFetch(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...(init.headers as Record<string, string>) };
   if (init.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  // bez odgovora u roku REQUEST_TIMEOUT_MS zahtjev se prekida (inače bi aplikacija "visjela")
+  const ctrl = new AbortController();
+  // slanje slika i izvoz smiju trajati dulje
+  const slow = (typeof FormData !== 'undefined' && init.body instanceof FormData) || /^\/export/.test(path);
+  const timer = setTimeout(() => ctrl.abort(), slow ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(`${apiBase()}${path}`, { ...init, headers });
+    return await fetch(`${apiBase()}${path}`, { ...init, headers, signal: ctrl.signal });
   } catch {
-    throw new ApiError(`Poslužitelj ${server} nije dostupan. Provjerite vezu i adresu poslužitelja.`, 0);
+    throw new ApiError(SERVER_UNAVAILABLE, 0);
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+export const SERVER_UNAVAILABLE = 'Poslužitelj nije dostupan.';
+const REQUEST_TIMEOUT_MS = 20000;
+const SLOW_REQUEST_TIMEOUT_MS = 120000;
+/** Greška zbog nedostupnog poslužitelja (nema veze, isteklo vrijeme, poslužitelj ne radi). */
+export const isUnavailable = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
 
 // istovremeni zahtjevi koji dobiju 401 dijele jedno obnavljanje tokena
 let refreshing: Promise<boolean> | null = null;
@@ -112,7 +126,7 @@ function refreshSession(): Promise<boolean> {
         if (res.status === 401) await clearSession();
         return false;
       }
-      await saveTokens(await res.json());
+      try { await saveTokens(await res.json()); } catch { throw new ApiError('Neispravan odgovor poslužitelja.', res.status); }
       return true;
     })().finally(() => { refreshing = null; });
   }
@@ -141,8 +155,17 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  let text: string;
+  try {
+    text = await res.text();
+  } catch {
+    throw new ApiError(SERVER_UNAVAILABLE, 0);
+  }
+  try {
+    return (text ? JSON.parse(text) : undefined) as T;
+  } catch {
+    throw new ApiError('Neispravan odgovor poslužitelja.', res.status);
+  }
 }
 const GET = <T>(p: string) => call<T>('GET', p);
 const POST = <T>(p: string, b: unknown = {}) => call<T>('POST', p, b);
@@ -177,7 +200,8 @@ export async function login(username: string, password: string): Promise<Session
     method: 'POST', auth: false, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
   });
   if (!res.ok) throw await errorFrom(res);
-  const t: Tokens = await res.json();
+  let t: Tokens;
+  try { t = await res.json(); } catch { throw new ApiError('Neispravan odgovor poslužitelja.', res.status); }
   await saveTokens(t);
   const user = { id: t.user.id, username: t.user.username, last_login: t.user.last_login ?? null, is_admin: !!t.user.is_admin };
   await storage.set(K_USER, JSON.stringify(user));
@@ -216,7 +240,10 @@ export async function saveCategory(c: { id?: number | null; name: string; parent
   };
   return idOf(c.id ? await PUT(`/categories/${c.id}`, body) : await POST('/categories', body));
 }
-export const deleteCategory = (id: number) => ok(DEL(`/categories/${id}`));
+export interface CategoryDeletePreview { name: string; subcategories: number; parts: number; quantity: number; value: number; in_stock: number; on_web: number }
+export const categoryDeletePreview = (id: number) => GET<CategoryDeletePreview>(`/categories/${id}/delete-preview`);
+/** Briše kategoriju, sve njene podkategorije i sve dijelove u njima; vraća broj obrisanih dijelova. */
+export const deleteCategory = async (id: number) => (await DEL<{ deletedParts?: number }>(`/categories/${id}`))?.deletedParts ?? 0;
 
 export async function effectiveAttributes(categoryId: number | null | undefined): Promise<EffectiveAttribute[]> {
   return categoryId ? GET(`/categories/${categoryId}/effective-attributes`) : [];
@@ -344,7 +371,7 @@ export const addHarvestedPart = (donorId: number, d: HarvestedPartInput) =>
   POST<{ id: number; relationId: number }>(`/donor-vehicles/${donorId}/parts`, d);
 export const removeHarvestedPart = (donorId: number, partId: number) => ok(DEL(`/donor-vehicles/${donorId}/parts/${partId}`));
 
-// ================= DATOTEKE (Excel, kopija, slike) =================
+// ================= DATOTEKE (Excel, slike) =================
 async function download(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Uint8Array> {
   const res = await request(path, {
     method,
@@ -358,8 +385,6 @@ export const exportPartsExcel = (filter: PartFilter, description: string) =>
   download('POST', '/export/parts', { filter: cleanFilter({ ...filter, limit: undefined, offset: undefined }), description });
 export const exportMovementsExcel = (filter: MovementFilter, description: string) =>
   download('POST', '/export/stock-movements', { filter, description });
-/** Sigurnosna kopija baze na poslužitelju (pg_dump). */
-export const downloadBackup = () => download('GET', '/app/backup');
 
 /** Šalje fotografiju dijela na poslužitelj; vraća naziv datoteke za PartInput.image. */
 export async function uploadImage(uri: string, fileName: string, mimeType: string): Promise<string> {
