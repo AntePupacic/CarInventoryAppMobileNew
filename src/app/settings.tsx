@@ -1,11 +1,18 @@
 import Constants from 'expo-constants';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
-import { FormModal } from '@/components/modals';
-import { Button, Card, Checkbox, colors, confirm, Label, Muted, notify, SectionTitle, showError, useBottomPadding } from '@/components/ui';
-import { createUser, getAppInfo, listUsers, setUserActive } from '@/api';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { FormModal, SelectModal } from '@/components/modals';
+import { Button, Card, Checkbox, colors, confirm, Label, Muted, notify, SectionTitle, showError, Tag, useBottomPadding } from '@/components/ui';
+import { createUser, getAppInfo, listUsers, ROLE_LABELS, setUserActive, setUserRole, type Role, type UserListItem } from '@/api';
 import { fmtDateTime } from '@/logic/text';
-import { useApi, useStore } from '@/store';
+import { useApi, usePermissions, useStore } from '@/store';
+
+const ROLE_TONE = { admin: 'blue', worker: 'green', viewer: 'gray' } as const;
+const ROLE_OPTIONS: { value: Role; label: string; subtitle: string }[] = [
+  { value: 'admin', label: ROLE_LABELS.admin, subtitle: 'Sve: konfiguracija, uređivanje i brisanje dijelova, korisnici' },
+  { value: 'worker', label: ROLE_LABELS.worker, subtitle: 'Pregled, dodavanje novih dijelova i promjena količine' },
+  { value: 'viewer', label: ROLE_LABELS.viewer, subtitle: 'Samo pregled, bez ikakvih izmjena' },
+];
 
 export default function SettingsScreen() {
   const user = useStore((s) => s.user);
@@ -14,8 +21,9 @@ export default function SettingsScreen() {
   const bump = useStore((s) => s.bump);
   const [pwOpen, setPwOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [roleFor, setRoleFor] = useState<UserListItem | null>(null);
   const bottom = useBottomPadding();
-  const isAdmin = !!user?.is_admin;
+  const { role, isAdmin } = usePermissions();
   // popis korisnika smije vidjeti samo administrator (API ostalima vraća 403)
   const users = useApi(isAdmin ? listUsers : null, [isAdmin]);
   const info = useApi(getAppInfo, []);
@@ -30,12 +38,25 @@ export default function SettingsScreen() {
     try { await setUserActive(id, active); bump(); } catch (e) { showError(e); }
   };
 
+  const changeRole = async (u: UserListItem, next: Role) => {
+    if (next === u.role) return;
+    if (!(await confirm(`Promijeniti ulogu korisnika „${u.username}” u „${ROLE_LABELS[next]}”? Korisnik će biti odjavljen i mora se ponovno prijaviti.`, 'Promijeni', false))) return;
+    try {
+      await setUserRole(u.id, next);
+      bump();
+      notify(`${u.username}: ${ROLE_LABELS[next]}`);
+    } catch (e) { showError(e); }
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: bottom }}>
       <SectionTitle>Korisnik</SectionTitle>
       <Card>
         <Label>Prijavljeni ste kao</Label>
-        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{user?.username}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{user?.username}</Text>
+          <Tag label={ROLE_LABELS[role]} tone={ROLE_TONE[role]} />
+        </View>
         {user?.last_login ? <Muted style={{ marginTop: 4 }}>Prethodna prijava: {fmtDateTime(user.last_login)}</Muted> : null}
         <View style={{ gap: 8, marginTop: 14 }}>
           <Button title="Promijeni lozinku" icon="key-outline" variant="secondary" onPress={() => setPwOpen(true)} />
@@ -50,14 +71,22 @@ export default function SettingsScreen() {
         {users.error ? <Muted>{users.error.message}</Muted> : !users.data ? <ActivityIndicator color={colors.primary} style={{ margin: 12 }} /> : users.data.map((u) => (
           <Checkbox
             key={u.id}
-            label={u.is_admin ? `${u.username} (administrator)` : u.username}
+            label={u.username}
             value={u.is_active}
             onChange={(v) => toggleUser(u.id, u.username, v)}
-            right={<Text style={{ fontSize: 12, color: colors.muted }}>{u.last_login ? fmtDateTime(u.last_login) : 'nije se prijavio'}</Text>}
+            right={
+              <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                <Pressable onPress={() => (u.id === user?.id ? notify('Ne možete mijenjati vlastitu ulogu.') : setRoleFor(u))} hitSlop={8}
+                  accessibilityRole="button" accessibilityLabel={`Uloga korisnika ${u.username}: ${ROLE_LABELS[u.role]}`}>
+                  <Tag label={`${ROLE_LABELS[u.role]}${u.id === user?.id ? '' : ' ▾'}`} tone={ROLE_TONE[u.role]} />
+                </Pressable>
+                <Text style={{ fontSize: 12, color: colors.muted }}>{u.last_login ? fmtDateTime(u.last_login) : 'nije se prijavio'}</Text>
+              </View>
+            }
           />
         ))}
       </Card>
-      <Muted>Kvačica = korisnik se smije prijaviti. Korisnike dodaje i (de)aktivira samo administrator.</Muted>
+      <Muted>Kvačica = korisnik se smije prijaviti. Dodirnite ulogu za promjenu. Administrator može sve; djelatnik dodaje nove dijelove i mijenja količine; „samo pregled” ne može ništa mijenjati.</Muted>
       </>) : null}
 
       <SectionTitle>O aplikaciji</SectionTitle>
@@ -90,12 +119,21 @@ export default function SettingsScreen() {
         fields={[
           { name: 'username', label: 'Korisničko ime', required: true },
           { name: 'password', label: 'Lozinka', type: 'password', required: true, hint: 'Najmanje 6 znakova.' },
+          { name: 'role', label: 'Uloga', type: 'select', required: true, value: 'worker', options: ROLE_OPTIONS.map(({ value, label }) => ({ value, label })) },
         ]}
         onSubmit={async (d) => {
-          await createUser(d.username, d.password);
+          await createUser(d.username, d.password, d.role as Role);
           bump();
           notify('Korisnik je dodan.');
         }}
+      />
+      <SelectModal
+        visible={!!roleFor}
+        title={roleFor ? `Uloga: ${roleFor.username}` : 'Uloga'}
+        options={ROLE_OPTIONS}
+        value={roleFor?.role}
+        onSelect={(r) => { const u = roleFor; setRoleFor(null); if (u) changeRole(u, r); }}
+        onClose={() => setRoleFor(null)}
       />
     </ScrollView>
   );

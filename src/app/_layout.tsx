@@ -12,6 +12,7 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const user = useStore((s) => s.user);
+  const role = user?.role ?? 'viewer';
 
   const [attempt, setAttempt] = useState(0);
 
@@ -49,16 +50,22 @@ export default function RootLayout() {
           <Stack.Screen name="part/edit" options={{ title: 'Dio' }} />
           <Stack.Screen name="stock" options={{ title: 'Povijest zaliha' }} />
           <Stack.Screen name="donors" options={{ title: 'Vozila za dijelove' }} />
-          <Stack.Screen name="donors/new" options={{ title: 'Novo vozilo za dijelove' }} />
+          {/* unos novog vozila za dijelove – djelatnik i administrator */}
+          <Stack.Protected guard={role === 'admin' || role === 'worker'}>
+            <Stack.Screen name="donors/new" options={{ title: 'Novo vozilo za dijelove' }} />
+          </Stack.Protected>
           <Stack.Screen name="donors/[id]" options={{ title: 'Vozilo za dijelove' }} />
           <Stack.Screen name="settings" options={{ title: 'Postavke' }} />
-          <Stack.Screen name="admin/categories" options={{ title: 'Kategorije' }} />
-          <Stack.Screen name="admin/category/[id]" options={{ title: 'Kategorija' }} />
-          <Stack.Screen name="admin/attributes" options={{ title: 'Karakteristike' }} />
-          <Stack.Screen name="admin/manufacturers" options={{ title: 'Proizvođači' }} />
-          <Stack.Screen name="admin/vehicles" options={{ title: 'Vozila' }} />
-          <Stack.Screen name="admin/make/[id]" options={{ title: 'Modeli' }} />
-          <Stack.Screen name="admin/model/[id]" options={{ title: 'Tipovi / motori' }} />
+          {/* konfiguracija (kategorije, karakteristike, proizvođači, vozila) – samo administrator */}
+          <Stack.Protected guard={role === 'admin'}>
+            <Stack.Screen name="admin/categories" options={{ title: 'Kategorije' }} />
+            <Stack.Screen name="admin/category/[id]" options={{ title: 'Kategorija' }} />
+            <Stack.Screen name="admin/attributes" options={{ title: 'Karakteristike' }} />
+            <Stack.Screen name="admin/manufacturers" options={{ title: 'Proizvođači' }} />
+            <Stack.Screen name="admin/vehicles" options={{ title: 'Vozila' }} />
+            <Stack.Screen name="admin/make/[id]" options={{ title: 'Modeli' }} />
+            <Stack.Screen name="admin/model/[id]" options={{ title: 'Tipovi / motori' }} />
+          </Stack.Protected>
         </Stack>
       )}
     </GestureHandlerRootView>

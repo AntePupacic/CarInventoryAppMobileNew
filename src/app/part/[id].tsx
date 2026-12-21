@@ -11,7 +11,7 @@ import {
 import { addRelation, ApiError, deletePart, deleteRelation, getPart, searchParts, setShowOnWeb } from '@/api';
 import { DONOR_CATEGORY, formatAttrValue, MOVEMENT_TYPES, partTitle, RELATION_TYPES, vehicleLabel, yearsLabel } from '@/logic/labels';
 import { fmtDateTime, fmtDelta, fmtMoney, fmtNum } from '@/logic/text';
-import { useApi, useDebounced, useStore } from '@/store';
+import { useApi, useDebounced, usePermissions, useStore } from '@/store';
 import type { PartDetail, PartVehicle, RelationType } from '@/types';
 
 type Tab = 'attrs' | 'vehicles' | 'oe' | 'rel' | 'stock';
@@ -20,6 +20,7 @@ export default function PartScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const partId = Number(id);
   const bump = useStore((s) => s.bump);
+  const { isAdmin, canEdit } = usePermissions();
   const [tab, setTab] = useState<Tab>('attrs');
   const [dialog, setDialog] = useState<'in' | 'out' | 'count' | 'relation' | null>(null);
 
@@ -78,12 +79,15 @@ export default function PartScreen() {
               ...(isDonor
                 ? [{ label: 'Skinuti dijelovi', icon: 'car-sport-outline' as const, onPress: () => router.push({ pathname: '/donors/[id]', params: { id: String(p.id) } }) }]
                 : []),
-              { label: 'Uredi', icon: 'create-outline', onPress: () => router.push({ pathname: '/part/edit', params: { id: String(p.id) } }) },
-              p.show_on_web
-                ? { label: 'Sakrij s weba', icon: 'eye-off-outline' as const, onPress: toggleWeb }
-                : { label: 'Prikaži na webu', icon: 'globe-outline' as const, onPress: toggleWeb },
-              { label: 'Dupliciraj', icon: 'copy-outline', onPress: () => router.push({ pathname: '/part/edit', params: { copyOf: String(p.id) } }) },
-              { label: 'Obriši', icon: 'trash-outline', onPress: remove, destructive: true },
+              // uređivanje, web i brisanje – samo administrator; duplikat (novi dio) smije i djelatnik
+              ...(isAdmin ? [
+                { label: 'Uredi', icon: 'create-outline' as const, onPress: () => router.push({ pathname: '/part/edit', params: { id: String(p.id) } }) },
+                p.show_on_web
+                  ? { label: 'Sakrij s weba', icon: 'eye-off-outline' as const, onPress: toggleWeb }
+                  : { label: 'Prikaži na webu', icon: 'globe-outline' as const, onPress: toggleWeb },
+              ] : []),
+              ...(canEdit ? [{ label: 'Dupliciraj', icon: 'copy-outline' as const, onPress: () => router.push({ pathname: '/part/edit', params: { copyOf: String(p.id) } }) }] : []),
+              ...(isAdmin ? [{ label: 'Obriši', icon: 'trash-outline' as const, onPress: remove, destructive: true }] : []),
             ]} />
           ),
         }}
@@ -104,17 +108,19 @@ export default function PartScreen() {
             <Fact label="Min. zaliha" value={fmtNum(p.min_quantity)} />
             <Fact label="Lokacija" value={p.location || '—'} />
             <Fact label="EAN" value={p.ean || '—'} />
-            <Pressable style={styles.fact} onPress={toggleWeb} accessibilityRole="button" accessibilityLabel="Promijeni prikaz na webu">
+            <Pressable style={styles.fact} onPress={toggleWeb} disabled={!isAdmin} accessibilityRole="button" accessibilityLabel="Promijeni prikaz na webu">
               <Text style={styles.factLabel}>Na webu</Text>
               <Tag label={p.show_on_web ? 'Prikazan' : 'Skriven'} tone={p.show_on_web ? 'green' : 'gray'} />
             </Pressable>
           </View>
           {p.description ? <Text style={styles.desc}>{p.description}</Text> : null}
-          <View style={styles.actions}>
-            <Button title="Ulaz" icon="add" variant="green" small onPress={() => setDialog('in')} disabled={isDonor && p.quantity >= 1} style={{ flex: 1 }} />
-            <Button title="Izlaz" icon="remove" variant="orange" small onPress={() => setDialog('out')} disabled={p.quantity <= 0} style={{ flex: 1 }} />
-            <Button title="Inventura" icon="clipboard-outline" variant="secondary" small onPress={() => setDialog('count')} style={{ flex: 1.3 }} />
-          </View>
+          {canEdit ? (
+            <View style={styles.actions}>
+              <Button title="Ulaz" icon="add" variant="green" small onPress={() => setDialog('in')} disabled={isDonor && p.quantity >= 1} style={{ flex: 1 }} />
+              <Button title="Izlaz" icon="remove" variant="orange" small onPress={() => setDialog('out')} disabled={p.quantity <= 0} style={{ flex: 1 }} />
+              <Button title="Inventura" icon="clipboard-outline" variant="secondary" small onPress={() => setDialog('count')} style={{ flex: 1.3 }} />
+            </View>
+          ) : null}
         </Card>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
@@ -145,7 +151,7 @@ export default function PartScreen() {
 
         {tab === 'rel' ? (
           <View>
-            <Button title="Poveži dio" icon="link-outline" variant="secondary" small onPress={() => setDialog('relation')} style={{ marginBottom: 10 }} />
+            {isAdmin ? <Button title="Poveži dio" icon="link-outline" variant="secondary" small onPress={() => setDialog('relation')} style={{ marginBottom: 10 }} /> : null}
             {!p.relations.length && !sameOe.length ? (
               <Muted>Nema povezanih dijelova. Povežite zamjenske dijelove, dijelove kompleta ili dodatne dijelove.</Muted>
             ) : null}
@@ -153,10 +159,10 @@ export default function PartScreen() {
               const t = RELATION_TYPES[r.relation_type];
               return (
                 <RelatedRow key={`r${r.id}`} p={r} note={r.note} tag={<Tag label={t[r.dir]} tone={t.tone} />} onPress={() => openPart(r.part_id)}
-                  onRemove={async () => {
+                  onRemove={isAdmin ? async () => {
                     if (!(await confirm('Ukloniti ovu vezu između dijelova?', 'Ukloni'))) return;
                     try { await deleteRelation(r.id); bump(); } catch (e) { showError(e); }
-                  }} />
+                  } : undefined} />
               );
             })}
             {sameOe.length ? (

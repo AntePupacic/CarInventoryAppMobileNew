@@ -13,19 +13,24 @@ import { effectiveAttributes, getPart, listManufacturers, saveManufacturer, save
 import { pickImage } from '@/files';
 import { DONOR_CATEGORY, vehicleLabel } from '@/logic/labels';
 import { compareHr } from '@/logic/text';
-import { useApi, useCategoryTree, useStore } from '@/store';
+import { useApi, useCategoryTree, usePermissions, useStore } from '@/store';
 import type { EffectiveAttribute, PartDetail } from '@/types';
 
 /** Unos i uređivanje dijela: osnovni podaci, specifikacija kategorije, vozila, OE brojevi. */
 export default function PartEditScreen() {
   const params = useLocalSearchParams<{ id?: string; copyOf?: string; categoryId?: string }>();
   const srcId = Number(params.id || params.copyOf) || null;
+  const { isAdmin, canEdit } = usePermissions();
   // postojeći dio (ili dio koji se kopira) učitava se jednom, pri otvaranju obrasca
   const [loaded, setLoaded] = useState<PartDetail | null | undefined>(srcId ? undefined : null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (srcId) getPart(srcId).then(setLoaded, (e) => setError(e instanceof Error ? e.message : String(e)));
   }, [srcId]);
+  // novi dio (i kopiju) smije dodati djelatnik; postojeći dio uređuje samo administrator
+  if (!canEdit || (params.id && !isAdmin)) {
+    return <Empty>{canEdit ? 'Postojeće dijelove može uređivati samo administrator.' : 'Imate pravo samo na pregled.'}</Empty>;
+  }
   if (error) return <Empty>{error}</Empty>;
   if (loaded === undefined) return <Loading text="Učitavam dio…" />;
   return <PartForm src={loaded} copyOf={params.copyOf} defaultCategoryId={Number(params.categoryId) || null} />;
@@ -36,6 +41,7 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
   const insets = useSafeAreaInsets();
   const tree = useCategoryTree();
   const bump = useStore((s) => s.bump);
+  const { isAdmin } = usePermissions();
 
   // početni podaci (postojeći dio, kopija ili novi)
   const initial = useMemo(() => {
@@ -183,9 +189,11 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
               <SelectField label="Proizvođač" value={manufacturers.find((m) => m.id === manufacturerId)?.name} placeholder="— bez proizvođača —"
                 onPress={() => setPicker('manufacturer')} onClear={() => setManufacturerId(null)} />
             </View>
-            <Pressable onPress={() => setPicker('newMfr')} style={styles.plus} accessibilityLabel="Novi proizvođač">
-              <Ionicons name="add" size={24} color={colors.navy} />
-            </Pressable>
+            {isAdmin ? (
+              <Pressable onPress={() => setPicker('newMfr')} style={styles.plus} accessibilityLabel="Novi proizvođač">
+                <Ionicons name="add" size={24} color={colors.navy} />
+              </Pressable>
+            ) : null}
           </View>
           <SelectField label="Kategorija" required value={catPath} placeholder="— odaberi kategoriju —" onPress={() => setPicker('category')} />
           <Field label="EAN / barkod" value={form.ean} onChangeText={set('ean')} keyboardType="number-pad" />

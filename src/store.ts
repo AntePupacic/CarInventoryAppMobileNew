@@ -46,6 +46,16 @@ interface State {
   changePassword: (current: string, next: string) => Promise<void>;
 }
 
+/**
+ * Što prijavljeni korisnik smije (poslužitelj to ionako provjerava – ovo samo skriva nedostupne radnje):
+ *  - canEdit: dodavanje novih dijelova i promjena količine (djelatnik i administrator)
+ *  - isAdmin: konfiguracija (kategorije, karakteristike, proizvođači, vozila), uređivanje/brisanje dijelova, korisnici
+ */
+export function usePermissions() {
+  const role = useStore((s) => s.user?.role ?? 'viewer');
+  return { role, isAdmin: role === 'admin', canEdit: role === 'admin' || role === 'worker' };
+}
+
 export interface NamedRef { id: number; name: string }
 
 /** filteri bez pretrage i sortiranja */

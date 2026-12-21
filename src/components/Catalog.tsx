@@ -7,9 +7,9 @@ import { exportPartsExcel, getFacets, getStats, listMakes, listManufacturers, li
 import { shareFile, stampedName, XLSX_MIME, XLSX_UTI } from '@/files';
 import { vehicleLabel, yearsLabel } from '@/logic/labels';
 import { fmtMoney, fmtNum, partsWord } from '@/logic/text';
-import { parsePrice, useApi, useCategoryTree, usePaged, usePartFilter, useStore } from '@/store';
+import { parsePrice, useApi, useCategoryTree, usePaged, usePartFilter, usePermissions, useStore } from '@/store';
 import type { Facet } from '@/types';
-import { HeaderMenu } from './HeaderMenu';
+import { HeaderMenu, type MenuItem } from './HeaderMenu';
 import { SelectModal, Sheet } from './modals';
 import { PartRow } from './parts';
 import { Button, Checkbox, Chip, colors, Empty, Field, IconButton, Label, SearchBar, Segmented, SelectField, showError } from './ui';
@@ -21,6 +21,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
   const insets = useSafeAreaInsets();
   const tree = useCategoryTree();
   const bump = useStore((s) => s.bump);
+  const { isAdmin, canEdit } = usePermissions();
   const {
     q, setQ, manufacturerId, setManufacturer, lowStock, setLowStock, inStock, setInStock, showOnWeb, setShowOnWeb,
     priceMin, priceMax, setPriceRange, vehicleMake, vehicleModel, vehicleType, setVehicleMake, clearFilters,
@@ -167,10 +168,13 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
                 <HeaderMenu items={[
                   { label: 'Vozila za dijelove', icon: 'car-sport-outline', onPress: () => router.push('/donors') },
                   { label: 'Povijest zaliha', icon: 'time-outline', onPress: () => router.push('/stock') },
-                  { label: 'Kategorije', icon: 'folder-open-outline', onPress: () => router.push('/admin/categories') },
-                  { label: 'Karakteristike', icon: 'list-outline', onPress: () => router.push('/admin/attributes') },
-                  { label: 'Proizvođači', icon: 'business-outline', onPress: () => router.push('/admin/manufacturers') },
-                  { label: 'Vozila', icon: 'car-outline', onPress: () => router.push('/admin/vehicles') },
+                  // konfiguracija – samo administrator
+                  ...(isAdmin ? [
+                    { label: 'Kategorije', icon: 'folder-open-outline', onPress: () => router.push('/admin/categories') },
+                    { label: 'Karakteristike', icon: 'list-outline', onPress: () => router.push('/admin/attributes') },
+                    { label: 'Proizvođači', icon: 'business-outline', onPress: () => router.push('/admin/manufacturers') },
+                    { label: 'Vozila', icon: 'car-outline', onPress: () => router.push('/admin/vehicles') },
+                  ] satisfies MenuItem[] : []),
                   { label: 'Postavke', icon: 'settings-outline', onPress: () => router.push('/settings') },
                 ]} />
               ) : null}
@@ -200,14 +204,16 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
         keyboardDismissMode="on-drag"
       />
 
-      <Pressable
-        style={({ pressed }) => [styles.fab, { bottom: insets.bottom + 20 }, pressed && { opacity: 0.85 }]}
-        onPress={() => router.push({ pathname: '/part/edit', params: categoryId ? { categoryId: String(categoryId) } : {} })}
-        accessibilityLabel="Novi dio"
-      >
-        <Ionicons name="add" size={26} color="#fff" />
-        <Text style={styles.fabText}>Novi dio</Text>
-      </Pressable>
+      {canEdit ? (
+        <Pressable
+          style={({ pressed }) => [styles.fab, { bottom: insets.bottom + 20 }, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push({ pathname: '/part/edit', params: categoryId ? { categoryId: String(categoryId) } : {} })}
+          accessibilityLabel="Novi dio"
+        >
+          <Ionicons name="add" size={26} color="#fff" />
+          <Text style={styles.fabText}>Novi dio</Text>
+        </Pressable>
+      ) : null}
 
       <FiltersSheet
         visible={filtersOpen}

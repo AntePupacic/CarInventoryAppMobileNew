@@ -10,7 +10,7 @@ import {
 import { addHarvestedPart, ApiError, getDonorVehicle, removeHarvestedPart, searchParts } from '@/api';
 import { DONOR_CATEGORY, formatAttrValue } from '@/logic/labels';
 import { fmtMoney, fmtNum, partsWord } from '@/logic/text';
-import { useApi, useCategoryTree, useDebounced, useStore } from '@/store';
+import { useApi, useCategoryTree, useDebounced, usePermissions, useStore } from '@/store';
 import type { DonorVehicleDetail } from '@/types';
 
 /** Vozilo za dijelove: podaci o vozilu i dijelovi koji su s njega skinuti. */
@@ -18,6 +18,7 @@ export default function DonorScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const donorId = Number(id);
   const bump = useStore((s) => s.bump);
+  const { isAdmin, canEdit } = usePermissions();
   const [dialog, setDialog] = useState<'new' | 'link' | null>(null);
   const { data, error, reload } = useApi(() => getDonorVehicle(donorId), [donorId]);
   const d: DonorVehicleDetail | undefined = data?.id === donorId ? data : undefined;
@@ -46,7 +47,7 @@ export default function DonorScreen() {
           headerRight: () => (
             <HeaderMenu items={[
               { label: 'Zaliha i povijest (kao dio)', icon: 'cube-outline', onPress: () => openPart(d.id) },
-              { label: 'Uredi', icon: 'create-outline', onPress: () => router.push({ pathname: '/part/edit', params: { id: String(d.id) } }) },
+              ...(isAdmin ? [{ label: 'Uredi', icon: 'create-outline' as const, onPress: () => router.push({ pathname: '/part/edit', params: { id: String(d.id) } }) }] : []),
             ]} />
           ),
         }}
@@ -76,20 +77,22 @@ export default function DonorScreen() {
         <SectionTitle right={<Text style={st.meta}>{s.parts} {partsWord(s.parts)} · na zalihi {fmtNum(s.in_stock)} · {fmtMoney(s.value)}</Text>}>
           Skinuti dijelovi
         </SectionTitle>
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-          <Button title="Novi dio" icon="add" variant="green" small style={{ flex: 1 }} onPress={() => setDialog('new')} />
-          <Button title="Poveži postojeći" icon="link-outline" variant="secondary" small style={{ flex: 1 }} onPress={() => setDialog('link')} />
-        </View>
+        {canEdit ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+            <Button title="Novi dio" icon="add" variant="green" small style={{ flex: 1 }} onPress={() => setDialog('new')} />
+            <Button title="Poveži postojeći" icon="link-outline" variant="secondary" small style={{ flex: 1 }} onPress={() => setDialog('link')} />
+          </View>
+        ) : null}
         {d.harvested.length ? d.harvested.map((h) => (
           <RelatedRow key={h.relation_id}
             p={{ ...h, part_id: h.id, min_quantity: 0 }}
             tag={<Tag label={h.category_name || 'Dio'} tone="blue" />}
             note={h.location ? `📍 ${h.location}` : null}
             onPress={() => openPart(h.id)}
-            onRemove={async () => {
+            onRemove={isAdmin ? async () => {
               if (!(await confirm(`Ukloniti „${h.name}” s ovog vozila? Dio ostaje u inventaru, briše se samo veza.`, 'Ukloni'))) return;
               try { await removeHarvestedPart(d.id, h.id); bump(); } catch (e) { showError(e); }
-            }} />
+            } : undefined} />
         )) : <Muted>S ovog vozila još nije skinut nijedan dio. Dodajte ga gumbom „Novi dio” – dobit će ovo vozilo i stanje „Rabljeno”.</Muted>}
       </ScrollView>
 

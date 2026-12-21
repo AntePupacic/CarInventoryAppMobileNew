@@ -7,13 +7,14 @@ import { PartImage } from '@/components/parts';
 import { colors, Empty, SearchBar, StockBadge, Tag, Toggle } from '@/components/ui';
 import { listDonorVehicles } from '@/api';
 import { fmtMoney, fmtNum } from '@/logic/text';
-import { useApi, useDebounced, useStore } from '@/store';
+import { useApi, useDebounced, usePermissions, useStore } from '@/store';
 import type { DonorVehicleListItem } from '@/types';
 
 /** Vozila za dijelove: cijela vozila u inventaru i dijelovi skinuti s njih. */
 export default function DonorsScreen() {
   const insets = useSafeAreaInsets();
   const bump = useStore((s) => s.bump);
+  const { canEdit } = usePermissions();
   const [q, setQ] = useState('');
   const [inStock, setInStock] = useState(false);
   const dq = useDebounced(q.trim(), 300);
@@ -40,14 +41,16 @@ export default function DonorsScreen() {
           : !data ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
             : <Empty>{dq ? 'Nema vozila za upisanu pretragu.' : 'Još nema vozila za dijelove. Dodajte prvo vozilo gumbom ispod.'}</Empty>}
       />
-      <Pressable
-        style={({ pressed }) => [st.fab, { bottom: insets.bottom + 20 }, pressed && { opacity: 0.85 }]}
-        onPress={() => router.push('/donors/new')}
-        accessibilityLabel="Novo vozilo za dijelove"
-      >
-        <Ionicons name="add" size={26} color="#fff" />
-        <Text style={st.fabText}>Novo vozilo</Text>
-      </Pressable>
+      {canEdit ? (
+        <Pressable
+          style={({ pressed }) => [st.fab, { bottom: insets.bottom + 20 }, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push('/donors/new')}
+          accessibilityLabel="Novo vozilo za dijelove"
+        >
+          <Ionicons name="add" size={26} color="#fff" />
+          <Text style={st.fabText}>Novo vozilo</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

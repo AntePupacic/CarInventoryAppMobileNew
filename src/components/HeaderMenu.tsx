@@ -16,6 +16,7 @@ export interface MenuItem {
 export function HeaderMenu({ items }: { items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  if (!items.length) return null;
 
   return (
     <>

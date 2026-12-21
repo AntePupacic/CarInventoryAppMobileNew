@@ -50,8 +50,16 @@ export const getServer = () => server;
 const apiBase = () => `${server}/api`;
 
 // ---------- sesija ----------
-export interface SessionUser { id: number; username: string; last_login: string | null; /** administrator – jedini upravlja korisnicima */ is_admin: boolean }
-interface Tokens { accessToken: string; refreshToken: string; user: { id: number; username: string; last_login?: string | null; is_admin?: boolean } }
+/**
+ * Uloga korisnika: admin – sve (konfiguracija, uređivanje/brisanje dijelova, korisnici);
+ * worker – djelatnik: dodaje nove dijelove i mijenja količine; viewer – samo pregled.
+ */
+export type Role = 'admin' | 'worker' | 'viewer';
+export const ROLE_LABELS: Record<Role, string> = { admin: 'Administrator', worker: 'Djelatnik', viewer: 'Samo pregled' };
+const toRole = (r: unknown, isAdmin?: boolean): Role => (r === 'admin' || r === 'worker' || r === 'viewer' ? r : isAdmin ? 'admin' : 'viewer');
+
+export interface SessionUser { id: number; username: string; last_login: string | null; role: Role }
+interface Tokens { accessToken: string; refreshToken: string; user: { id: number; username: string; last_login?: string | null; role?: Role; is_admin?: boolean } }
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
@@ -190,9 +198,9 @@ export async function restoreSession(): Promise<SessionUser | null> {
   if (!refreshToken) return null;
   const saved = await storage.get(K_USER);
   if (!(await refreshSession())) return null;
-  const me = await GET<SessionUser>('/auth/me');
+  const me = await GET<SessionUser & { is_admin?: boolean }>('/auth/me');
   const prev = saved ? (JSON.parse(saved) as SessionUser).last_login : null;
-  return { id: me.id, username: me.username, last_login: prev, is_admin: !!me.is_admin };
+  return { id: me.id, username: me.username, last_login: prev, role: toRole(me.role, me.is_admin) };
 }
 
 export async function login(username: string, password: string): Promise<SessionUser> {
@@ -203,7 +211,7 @@ export async function login(username: string, password: string): Promise<Session
   let t: Tokens;
   try { t = await res.json(); } catch { throw new ApiError('Neispravan odgovor poslužitelja.', res.status); }
   await saveTokens(t);
-  const user = { id: t.user.id, username: t.user.username, last_login: t.user.last_login ?? null, is_admin: !!t.user.is_admin };
+  const user: SessionUser = { id: t.user.id, username: t.user.username, last_login: t.user.last_login ?? null, role: toRole(t.user.role, t.user.is_admin) };
   await storage.set(K_USER, JSON.stringify(user));
   return user;
 }
@@ -221,10 +229,13 @@ export async function changePassword(currentPassword: string, newPassword: strin
   await saveTokens(t);
 }
 
-export interface UserListItem { id: number; username: string; is_active: boolean; is_admin: boolean; created_at: string; last_login: string | null }
+export interface UserListItem { id: number; username: string; is_active: boolean; role: Role; created_at: string; last_login: string | null }
 export const listUsers = () => GET<UserListItem[]>('/users');
-export const createUser = (username: string, password: string) => POST<{ id: number; username: string }>('/users', { username, password });
+export const createUser = (username: string, password: string, role: Role) =>
+  POST<{ id: number; username: string; role: Role }>('/users', { username, password, role });
 export const setUserActive = (id: number, active: boolean) => ok(PATCH(`/users/${id}/active`, { active }));
+/** Mijenja ulogu korisnika (samo administrator). */
+export const setUserRole = (id: number, role: Role) => ok(PATCH(`/users/${id}/role`, { role }));
 
 export interface AppInfo { version: string; database: string; imagesUrl: string }
 export const getAppInfo = () => GET<AppInfo>('/app/info');
