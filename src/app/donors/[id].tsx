@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { HeaderMenu } from '@/components/HeaderMenu';
+import { LocationField } from '@/components/LocationField';
 import { SelectModal, Sheet } from '@/components/modals';
 import { PartImage, RelatedRow } from '@/components/parts';
 import {
@@ -141,7 +142,7 @@ function NewPartSheet({ donorId, visible, onClose, onDone }: { donorId: number; 
           <View style={{ flex: 1 }}><Field label="Cijena (€)" value={f.price} onChangeText={(v) => setF({ ...f, price: v })} keyboardType="decimal-pad" /></View>
           <View style={{ flex: 1 }}><Field label="Količina" value={f.quantity} onChangeText={(v) => setF({ ...f, quantity: v })} keyboardType="number-pad" /></View>
         </View>
-        <Field label="Lokacija" value={f.location} onChangeText={(v) => setF({ ...f, location: v })} placeholder="npr. Polica A3" />
+        <LocationField label="Lokacija" value={f.location} onChange={(v) => setF({ ...f, location: v })} />
         <Muted>Dio automatski dobiva vozilo ovog auta i stanje „Rabljeno”. Ostale podatke i fotografiju možete dodati u uređivanju dijela.</Muted>
       </ScrollView>
       <SelectModal

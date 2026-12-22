@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormModal, SelectModal, Sheet } from '@/components/modals';
+import { LocationField } from '@/components/LocationField';
 import { PartImage } from '@/components/parts';
 import { VehicleBrowser } from '@/components/VehicleBrowser';
 import {
-  Button, Card, Chip, colors, Empty, Field, Loading, Muted, notify, Segmented, SectionTitle, SelectField, showError,
+  Button, Card, Chip, colors, confirm, Empty, Field, Loading, Muted, notify, Segmented, SectionTitle, SelectField, showError,
 } from '@/components/ui';
 import { effectiveAttributes, getPart, listManufacturers, saveManufacturer, savePart } from '@/api';
 import { pickImage } from '@/files';
-import { DONOR_CATEGORY, vehicleLabel } from '@/logic/labels';
+import { DONOR_CATEGORY, partLocations, vehicleLabel } from '@/logic/labels';
 import { compareHr } from '@/logic/text';
 import { useApi, useCategoryTree, usePermissions, useStore } from '@/store';
 import type { EffectiveAttribute, PartDetail } from '@/types';
@@ -36,6 +37,9 @@ export default function PartEditScreen() {
   return <PartForm src={loaded} copyOf={params.copyOf} defaultCategoryId={Number(params.categoryId) || null} />;
 }
 
+/** redak lokacije u obrascu (količina je tekst dok se upisuje) */
+type LocRow = { id?: number; location: string; quantity: string };
+
 function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; copyOf?: string; defaultCategoryId: number | null }) {
   const params = { copyOf };
   const insets = useSafeAreaInsets();
@@ -54,9 +58,10 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
       category_id: src?.category_id ?? defaultCategoryId,
       ean: src?.ean ?? '',
       price: src ? String(src.price ?? '') : '',
-      quantity: src && !copy ? String(src.quantity) : '0',
       min_quantity: src ? String(src.min_quantity) : '0',
-      location: src?.location ?? '',
+      // kopija zadržava lokacije, ali kreće bez zalihe
+      locs: (src ? partLocations(src) : [{ id: 0, location: '', quantity: 0 }])
+        .map((l): LocRow => ({ id: copy ? undefined : l.id || undefined, location: l.location, quantity: copy ? '0' : String(l.quantity) })),
       description: src?.description ?? '',
       image: copy ? null : src?.image ?? null,
       attrs: Object.fromEntries((src?.attributes || []).filter((a) => a.value !== null).map((a) => [String(a.id), String(a.value)])),
@@ -71,8 +76,8 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
   const isNew = !initial.id;
 
   const [form, setForm] = useState({
-    name: initial.name, article_no: initial.article_no, ean: initial.ean, price: initial.price, quantity: initial.quantity,
-    min_quantity: initial.min_quantity, location: initial.location, description: initial.description,
+    name: initial.name, article_no: initial.article_no, ean: initial.ean, price: initial.price,
+    min_quantity: initial.min_quantity, description: initial.description,
   });
   const [manufacturerId, setManufacturerId] = useState<number | null>(initial.manufacturer_id);
   const [categoryId, setCategoryId] = useState<number | null>(initial.category_id);
@@ -80,6 +85,7 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
   const [attrs, setAttrs] = useState<Record<string, string>>(initial.attrs);
   const [vehicles, setVehicles] = useState(initial.vehicles);
   const [oe, setOe] = useState(initial.oe);
+  const [locs, setLocs] = useState<LocRow[]>(initial.locs);
   const [picker, setPicker] = useState<'category' | 'manufacturer' | 'vehicle' | 'newMfr' | null>(null);
   const [attrPicker, setAttrPicker] = useState<EffectiveAttribute | null>(null);
   const [saving, setSaving] = useState(false);
@@ -93,6 +99,18 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
   // vozilo za dijelove je uvijek jedan komad: količina je samo 1 (na stanju) ili 0 (prodano/rastavljeno)
   const isDonor = !!categoryId && tree.path(categoryId)[0]?.name === DONOR_CATEGORY;
 
+  // vozilo ima jednu lokaciju; ostali dijelovi popis lokacija s količinama
+  const loc: LocRow = locs[0] ?? { location: '', quantity: '0' };
+  const oneLocation = isDonor && locs.length <= 1;
+  const setLoc = (i: number, d: Partial<LocRow>) => setLocs((cur) => (cur.length ? cur.map((x, j) => (j === i ? { ...x, ...d } : x)) : [{ ...loc, ...d }]));
+  const qtyOf = (l: LocRow) => parseInt(l.quantity, 10) || 0;
+  const total = locs.reduce((n, l) => n + qtyOf(l), 0);
+  const removeLoc = async (i: number) => {
+    const n = qtyOf(locs[i]);
+    if (n > 0 && !(await confirm(`Ukloniti lokaciju? S nje se otpisuje ${n} kom. Ako dijelove samo selite, koristite „Premjesti” na stranici dijela.`))) return;
+    setLocs((cur) => cur.filter((_, j) => j !== i));
+  };
+
   const choosePhoto = async (source: 'camera' | 'library') => {
     setUploading(true);
     try {
@@ -105,7 +123,7 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
     if (!form.name.trim()) return showError(new Error('Naziv je obavezan.'));
     if (!categoryId) return showError(new Error('Odaberite kategoriju.'));
     if (effAttrsQ.loading) return;
-    if (isDonor && (parseInt(form.quantity, 10) || 0) > 1) return showError(new Error('Vozilo za dijelove je uvijek jedan komad – količina može biti samo 1 ili 0.'));
+    if (isDonor && total > 1) return showError(new Error('Vozilo za dijelove je uvijek jedan komad – količina može biti samo 1 ili 0.'));
     setSaving(true);
     try {
       // spremaju se samo karakteristike koje vrijede za odabranu kategoriju
@@ -117,6 +135,9 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
         category_id: categoryId,
         manufacturer_id: manufacturerId,
         image,
+        // zaliha se šalje samo ako je mijenjana, da ne prepiše ulaz ili izlaz koji je netko u međuvremenu upisao
+        locations: isNew || JSON.stringify(locs) !== JSON.stringify(initial.locs)
+          ? locs.map((l) => ({ id: l.id, location: l.location.trim(), quantity: qtyOf(l) })) : undefined,
         attributes: Object.fromEntries(Object.entries(attrs).filter(([k]) => valid.has(k))),
         vehicles: keys.filter((k) => k[0] === 't').map((k) => Number(k.slice(1))),
         models: keys.filter((k) => k[0] === 'm').map((k) => Number(k.slice(1))),
@@ -196,18 +217,33 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
           <Field label="EAN / barkod" value={form.ean} onChangeText={set('ean')} keyboardType="number-pad" />
           <View style={styles.two}>
             <View style={{ flex: 1 }}><Field label="Cijena (EUR)" value={form.price} onChangeText={set('price')} keyboardType="decimal-pad" /></View>
-            <View style={{ flex: 1 }}><Field label="Lokacija" value={form.location} onChangeText={set('location')} placeholder="npr. A-01-03" autoCapitalize="characters" /></View>
+            {oneLocation ? (
+              <View style={{ flex: 1 }}><LocationField label="Lokacija" value={loc.location} onChange={(v) => setLoc(0, { location: v })} /></View>
+            ) : (
+              <View style={{ flex: 1 }}><Field label="Min. zaliha" value={form.min_quantity} onChangeText={set('min_quantity')} keyboardType="number-pad" selectTextOnFocus /></View>
+            )}
           </View>
-          {isDonor ? (
+          {oneLocation ? (
             <View style={{ marginBottom: 12 }}>
               <Text style={styles.attrLabel}>Količina (vozilo je uvijek 1 komad)</Text>
               <Segmented options={[{ value: '1', label: 'Na stanju (1)' }, { value: '0', label: 'Prodano / rastavljeno (0)' }]}
-                value={(parseInt(form.quantity, 10) || 0) >= 1 ? '1' : '0'} onChange={set('quantity')} />
+                value={qtyOf(loc) >= 1 ? '1' : '0'} onChange={(v) => setLoc(0, { quantity: v })} />
             </View>
           ) : (
-            <View style={styles.two}>
-              <View style={{ flex: 1 }}><Field label="Količina" value={form.quantity} onChangeText={set('quantity')} keyboardType="number-pad" selectTextOnFocus /></View>
-              <View style={{ flex: 1 }}><Field label="Min. zaliha" value={form.min_quantity} onChangeText={set('min_quantity')} keyboardType="number-pad" selectTextOnFocus /></View>
+            <View style={{ marginBottom: 12 }}>
+              <Text style={styles.attrLabel}>Količina po lokaciji (ukupno {total} kom)</Text>
+              {locs.map((l, i) => (
+                <View key={l.id ?? `n${i}`} style={styles.locRow}>
+                  <View style={{ flex: 2 }}><LocationField value={l.location} onChange={(v) => setLoc(i, { location: v })} /></View>
+                  <View style={{ flex: 1 }}><Field value={l.quantity} onChangeText={(v) => setLoc(i, { quantity: v })} keyboardType="number-pad" selectTextOnFocus accessibilityLabel="Količina na lokaciji" /></View>
+                  {locs.length > 1 ? (
+                    <Pressable onPress={() => removeLoc(i)} hitSlop={8} style={{ marginBottom: 12 }} accessibilityLabel="Ukloni lokaciju">
+                      <Ionicons name="close-circle-outline" size={24} color={colors.muted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+              <Button title="Dodaj lokaciju" icon="add" variant="ghost" small onPress={() => setLocs((cur) => [...cur, { location: '', quantity: '0' }])} />
             </View>
           )}
           <Field label="Opis" value={form.description} onChangeText={set('description')} multiline />
@@ -320,6 +356,7 @@ const styles = StyleSheet.create({
   attrLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.4 },
   inh: { color: colors.blue, textTransform: 'none', fontWeight: '500' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   oeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   oeInput: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, fontSize: 15, color: colors.text },
   footer: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

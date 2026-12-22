@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LocationField } from '@/components/LocationField';
 import { SelectModal } from '@/components/modals';
 import { Button, Card, colors, Field, Label, notify, SelectField, showError, useBottomPadding } from '@/components/ui';
 import { VehicleQuery, type PickedVehicle } from '@/components/VehicleQuery';
@@ -83,7 +84,7 @@ export default function NewDonorScreen() {
           <SelectField label="Stanje vozila" value={f.condition} onPress={() => setPick('condition')} onClear={() => set('condition')('')} />
           <View style={st.two}>
             <View style={{ flex: 1 }}><Field label="Nabavna cijena (€)" value={f.price} onChangeText={set('price')} keyboardType="decimal-pad" /></View>
-            <View style={{ flex: 1 }}><Field label="Lokacija" value={f.location} onChangeText={set('location')} placeholder="npr. Dvorište B" /></View>
+            <View style={{ flex: 1 }}><LocationField label="Lokacija" value={f.location} onChange={set('location')} /></View>
           </View>
           <Field label="Napomena" value={f.description} onChangeText={set('description')} multiline />
         </Card>

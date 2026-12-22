@@ -170,6 +170,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
                     { label: 'Kategorije', icon: 'folder-open-outline', onPress: () => router.push('/admin/categories') },
                     { label: 'Karakteristike', icon: 'list-outline', onPress: () => router.push('/admin/attributes') },
                     { label: 'Proizvođači', icon: 'business-outline', onPress: () => router.push('/admin/manufacturers') },
+                    { label: 'Lokacije', icon: 'location-outline', onPress: () => router.push('/admin/locations') },
                     { label: 'Vozila', icon: 'car-outline', onPress: () => router.push('/admin/vehicles') },
                   ] satisfies MenuItem[] : []),
                   { label: 'Postavke', icon: 'settings-outline', onPress: () => router.push('/settings') },

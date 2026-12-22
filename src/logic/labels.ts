@@ -1,4 +1,4 @@
-import type { DataType, MovementType, RelationType } from '../types';
+import type { DataType, Movement, MovementType, PartLocation, RelationType } from '../types';
 
 export type LabelTone = 'blue' | 'green' | 'orange' | 'violet' | 'gray' | 'red';
 
@@ -15,7 +15,18 @@ export const MOVEMENT_TYPES: Record<MovementType, { label: string; tone: LabelTo
   out: { label: 'Izlaz', tone: 'orange' },
   adjust: { label: 'Korekcija', tone: 'violet' },
   count: { label: 'Inventura', tone: 'blue' },
+  transfer: { label: 'Premještaj', tone: 'gray' },
 };
+
+export const locationLabel = (l: string | null | undefined) => l || 'Bez lokacije';
+
+/** Lokacije dijela; dio bez zapisa ima jednu (praznu) */
+export const partLocations = (p: { quantity: number; location: string | null; locations?: PartLocation[] }): PartLocation[] =>
+  (p.locations?.length ? p.locations : [{ id: 0, location: p.location || '', quantity: p.quantity }]);
+
+/** "A-01-03" ili "A-01-03 → Dvorište" (premještaj); prazno ako lokacija nije zabilježena */
+export const movementLocation = (m: Pick<Movement, 'type' | 'location' | 'location_to'>) =>
+  (m.type === 'transfer' ? `${locationLabel(m.location)} → ${locationLabel(m.location_to)}` : m.location || '');
 
 export const DATA_TYPES: Record<DataType, string> = { text: 'Tekst', number: 'Broj', select: 'Izbor s popisa', bool: 'Da / Ne' };
 

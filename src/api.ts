@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import type {
   AttributeListItem, Category, DonorVehicleDetail, DonorVehicleInput, DonorVehicleListItem, EffectiveAttribute, Facet, HarvestedPartInput,
-  Manufacturer, Movement, MovementFilter, MovementSummary, PartDetail, PartFilter, PartInput, PartListItem, RelationType, Stats,
+  Manufacturer, Movement, MovementFilter, MovementSummary, PartDetail, PartFilter, PartInput, PartListItem, RelationType, Stats, StockLocation,
   VehicleMake, VehicleModel, VehicleSearchResult, VehicleType,
 } from './types';
 
@@ -343,18 +343,29 @@ export async function savePart(d: PartInput): Promise<number> {
   const body = {
     article_no: d.article_no, name: d.name, category_id: d.category_id, manufacturer_id: d.manufacturer_id ?? null,
     description: d.description, ean: d.ean, price: num(d.price), quantity: num(d.quantity), min_quantity: num(d.min_quantity),
-    location: d.location, image: d.image ?? null, attributes: d.attributes, vehicles: d.vehicles, models: d.models, oe_numbers: d.oe_numbers,
+    location: d.location, image: d.image ?? null, attributes: d.attributes, vehicles: d.vehicles, models: d.models, oe_numbers: d.oe_numbers, locations: d.locations,
   };
   return idOf(d.id ? await PUT(`/parts/${d.id}`, body) : await POST('/parts', body));
 }
 export const deletePart = (id: number) => ok(DEL(`/parts/${id}`));
 
 // ================= ZALIHA =================
-export async function adjustStock(partId: number, delta: number, note?: string): Promise<number> {
-  return (await POST<{ quantity: number }>(`/parts/${partId}/stock/adjust`, { delta, note })).quantity;
+export async function adjustStock(partId: number, delta: number, note?: string, location?: string): Promise<number> {
+  return (await POST<{ quantity: number }>(`/parts/${partId}/stock/adjust`, { delta, note, location })).quantity;
 }
-export const countStock = (partId: number, counted: number | string, note?: string) =>
-  POST<{ quantity: number; difference: number }>(`/parts/${partId}/stock/count`, { counted: Number(counted), note });
+export const countStock = (partId: number, counted: number | string, note?: string, location?: string) =>
+  POST<{ quantity: number; difference: number }>(`/parts/${partId}/stock/count`, { counted: Number(counted), note, location });
+/** Premještaj s lokacije na lokaciju (ukupna količina ostaje ista) */
+export const transferStock = (partId: number, d: { from: string; to: string; quantity: number; note?: string }) =>
+  POST<{ quantity: number }>(`/parts/${partId}/stock/transfer`, d);
+
+// ---------- šifrarnik lokacija ----------
+export const listLocations = () => GET<StockLocation[]>('/locations');
+export async function saveLocation(l: { id?: number | null; name: string; note?: string | null }): Promise<number> {
+  const body = { name: l.name, note: l.note ?? undefined };
+  return idOf(l.id ? await PUT(`/locations/${l.id}`, body) : await POST('/locations', body));
+}
+export const deleteLocation = (id: number) => ok(DEL(`/locations/${id}`));
 
 export const listStockMovements = (f: MovementFilter = {}) =>
   GET<{ rows: Movement[]; summary: MovementSummary }>(`/stock-movements${qs({ ...f })}`);

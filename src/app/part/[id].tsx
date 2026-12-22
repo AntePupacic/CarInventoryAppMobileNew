@@ -4,12 +4,12 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { HeaderMenu } from '@/components/HeaderMenu';
 import { SelectModal, Sheet } from '@/components/modals';
 import { PartImage, RelatedRow } from '@/components/parts';
-import { StockCountModal, StockMoveModal } from '@/components/StockDialogs';
+import { StockCountModal, StockMoveModal, StockTransferModal } from '@/components/StockDialogs';
 import {
   Button, Card, colors, confirm, Empty, KV, Label, Loading, Muted, notify, SearchBar, SectionTitle, showError, StockBadge, Tag,
 } from '@/components/ui';
 import { addRelation, ApiError, deletePart, deleteRelation, getPart, searchParts } from '@/api';
-import { DONOR_CATEGORY, formatAttrValue, MOVEMENT_TYPES, partTitle, RELATION_TYPES, vehicleLabel, yearsLabel } from '@/logic/labels';
+import { DONOR_CATEGORY, formatAttrValue, locationLabel, MOVEMENT_TYPES, movementLocation, partLocations, partTitle, RELATION_TYPES, vehicleLabel, yearsLabel } from '@/logic/labels';
 import { fmtDateTime, fmtDelta, fmtMoney, fmtNum } from '@/logic/text';
 import { useApi, useDebounced, usePermissions, useStore } from '@/store';
 import type { PartDetail, PartVehicle, RelationType } from '@/types';
@@ -22,7 +22,7 @@ export default function PartScreen() {
   const bump = useStore((s) => s.bump);
   const { isAdmin, canEdit } = usePermissions();
   const [tab, setTab] = useState<Tab>('attrs');
-  const [dialog, setDialog] = useState<'in' | 'out' | 'count' | 'relation' | null>(null);
+  const [dialog, setDialog] = useState<'in' | 'out' | 'count' | 'transfer' | 'relation' | null>(null);
 
   const { data, error, reload } = useApi(() => getPart(partId), [partId]);
   const p: PartDetail | undefined = data?.id === partId ? data : undefined;
@@ -48,6 +48,7 @@ export default function PartScreen() {
     { key: 'stock', label: 'Povijest zalihe' },
   ];
   const isDonor = p.category_path[0]?.name === DONOR_CATEGORY;
+  const locations = partLocations(p);
   const openPart = (pid: number) => router.push({ pathname: '/part/[id]', params: { id: String(pid) } });
 
   const remove = async () => {
@@ -94,9 +95,15 @@ export default function PartScreen() {
             <Fact label="Cijena" value={fmtMoney(p.price)} />
             <View style={styles.fact}><Text style={styles.factLabel}>Zaliha</Text><StockBadge quantity={p.quantity} min={p.min_quantity} /></View>
             <Fact label="Min. zaliha" value={fmtNum(p.min_quantity)} />
-            <Fact label="Lokacija" value={p.location || '—'} />
+            {locations.length > 1 ? null : <Fact label="Lokacija" value={p.location || '—'} />}
             <Fact label="EAN" value={p.ean || '—'} />
           </View>
+          {locations.length > 1 ? (
+            <View style={{ marginTop: 10 }}>
+              <Label>Količina po lokaciji</Label>
+              {locations.map((l) => <KV key={l.id} k={locationLabel(l.location)} v={`${fmtNum(l.quantity)} kom`} />)}
+            </View>
+          ) : null}
           {p.description ? <Text style={styles.desc}>{p.description}</Text> : null}
           {canEdit ? (
             <View style={styles.actions}>
@@ -104,6 +111,9 @@ export default function PartScreen() {
               <Button title="Izlaz" icon="remove" variant="orange" small onPress={() => setDialog('out')} disabled={p.quantity <= 0} style={{ flex: 1 }} />
               <Button title="Inventura" icon="clipboard-outline" variant="secondary" small onPress={() => setDialog('count')} style={{ flex: 1.3 }} />
             </View>
+          ) : null}
+          {canEdit && p.quantity > 0 ? (
+            <Button title="Premjesti na drugu lokaciju" icon="swap-horizontal" variant="secondary" small onPress={() => setDialog('transfer')} style={{ marginTop: 8 }} />
           ) : null}
         </Card>
 
@@ -171,8 +181,9 @@ export default function PartScreen() {
               <Card key={m.id} style={{ padding: 12, marginBottom: 8 }}>
                 <View style={styles.mvRow}>
                   <Tag label={MOVEMENT_TYPES[m.type]?.label || m.type} tone={MOVEMENT_TYPES[m.type]?.tone || 'gray'} />
-                  <Text style={[styles.delta, { color: m.delta > 0 ? colors.green : m.delta < 0 ? colors.orange : colors.text }]}>{fmtDelta(m.delta)}</Text>
+                  <Text style={[styles.delta, { color: m.delta > 0 ? colors.green : m.delta < 0 ? colors.orange : colors.text }]}>{m.type === 'transfer' ? `${fmtNum(m.moved_qty ?? 0)} kom` : fmtDelta(m.delta)}</Text>
                 </View>
+                {movementLocation(m) ? <Text style={styles.mvMeta}>📍 {movementLocation(m)}</Text> : null}
                 <Text style={styles.mvMeta}>
                   {fmtDateTime(m.created_at)}{m.qty_after !== null ? ` · stanje ${fmtNum(m.qty_after)}` : ''}{m.username ? ` · ${m.username}` : ''}
                 </Text>
@@ -186,6 +197,7 @@ export default function PartScreen() {
       <StockMoveModal part={p} sign={1} visible={dialog === 'in'} onClose={() => setDialog(null)} onDone={bump} />
       <StockMoveModal part={p} sign={-1} visible={dialog === 'out'} onClose={() => setDialog(null)} onDone={bump} />
       <StockCountModal part={p} visible={dialog === 'count'} onClose={() => setDialog(null)} onDone={bump} />
+      <StockTransferModal part={p} visible={dialog === 'transfer'} onClose={() => setDialog(null)} onDone={bump} />
       <RelationSheet partId={p.id} visible={dialog === 'relation'} onClose={() => setDialog(null)} onAdded={bump} />
     </View>
   );

@@ -56,12 +56,13 @@ export default function RootLayout() {
           </Stack.Protected>
           <Stack.Screen name="donors/[id]" options={{ title: 'Vozilo za dijelove' }} />
           <Stack.Screen name="settings" options={{ title: 'Postavke' }} />
-          {/* konfiguracija (kategorije, karakteristike, proizvođači, vozila) – samo administrator */}
+          {/* konfiguracija (kategorije, karakteristike, proizvođači, lokacije, vozila) – samo administrator */}
           <Stack.Protected guard={role === 'admin'}>
             <Stack.Screen name="admin/categories" options={{ title: 'Kategorije' }} />
             <Stack.Screen name="admin/category/[id]" options={{ title: 'Kategorija' }} />
             <Stack.Screen name="admin/attributes" options={{ title: 'Karakteristike' }} />
             <Stack.Screen name="admin/manufacturers" options={{ title: 'Proizvođači' }} />
+            <Stack.Screen name="admin/locations" options={{ title: 'Lokacije' }} />
             <Stack.Screen name="admin/vehicles" options={{ title: 'Vozila' }} />
             <Stack.Screen name="admin/make/[id]" options={{ title: 'Modeli' }} />
             <Stack.Screen name="admin/model/[id]" options={{ title: 'Tipovi / motori' }} />

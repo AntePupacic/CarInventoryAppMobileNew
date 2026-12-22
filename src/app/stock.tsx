@@ -8,7 +8,7 @@ import { SelectModal, Sheet } from '@/components/modals';
 import { Button, Chip, colors, Empty, IconButton, SearchBar, SelectField, showError, Tag } from '@/components/ui';
 import { exportMovementsExcel, getPart, listStockMovements, MAX_PAGE_MOVEMENTS } from '@/api';
 import { shareFile, stampedName, XLSX_MIME, XLSX_UTI } from '@/files';
-import { MOVEMENT_TYPES, partTitle } from '@/logic/labels';
+import { MOVEMENT_TYPES, movementLocation, partTitle } from '@/logic/labels';
 import { fmtDate, fmtDateTime, fmtDelta, fmtMoney, fmtNum, isoDate, partsWord } from '@/logic/text';
 import { useApi, useCategoryTree, useDebounced, usePaged, useStore } from '@/store';
 import type { Movement, MovementSummary, MovementType } from '@/types';
@@ -106,7 +106,7 @@ export default function StockScreen() {
   const header = (
     <View>
       <View style={styles.toolbar}>
-        <SearchBar value={text} onChangeText={setText} placeholder="Dio, broj, proizvođač, napomena…" style={{ flex: 1 }} />
+        <SearchBar value={text} onChangeText={setText} placeholder="Dio, broj, lokacija, napomena…" style={{ flex: 1 }} />
         <Pressable style={[styles.filterBtn, filterCount > 0 && styles.filterBtnOn]} onPress={() => setFiltersOpen(true)} accessibilityLabel="Filteri">
           <Ionicons name="options-outline" size={20} color={filterCount ? '#fff' : colors.navy} />
           {filterCount ? <Text style={styles.filterCount}>{filterCount}</Text> : null}
@@ -160,13 +160,13 @@ export default function StockScreen() {
               <View style={styles.rowTop}>
                 <Tag label={t.label} tone={t.tone} />
                 <Text style={styles.date}>{fmtDateTime(m.created_at)}</Text>
-                <Text style={[styles.delta, { color: m.delta > 0 ? colors.green : m.delta < 0 ? colors.orange : colors.text }]}>{fmtDelta(m.delta)}</Text>
+                <Text style={[styles.delta, { color: m.delta > 0 ? colors.green : m.delta < 0 ? colors.orange : colors.text }]}>{m.type === 'transfer' ? `${fmtNum(m.moved_qty ?? 0)} kom` : fmtDelta(m.delta)}</Text>
               </View>
               <Text style={[styles.part, m.deleted ? { color: colors.muted } : null]} numberOfLines={2}>
                 <Text style={{ fontWeight: '800' }}>{partTitle(m)}</Text> {m.part_name || ''}{m.deleted ? ' (obrisan)' : ''}
               </Text>
               <Text style={styles.meta}>
-                {[m.qty_after !== null ? `stanje ${fmtNum(m.qty_after)}` : '', m.unit_price !== null ? `${fmtMoney(m.unit_price)} · vrijednost ${fmtMoney(m.delta * m.unit_price)}` : '',
+                {[movementLocation(m) ? `📍 ${movementLocation(m)}` : '', m.qty_after !== null ? `stanje ${fmtNum(m.qty_after)}` : '', m.unit_price !== null && m.type !== 'transfer' ? `${fmtMoney(m.unit_price)} · vrijednost ${fmtMoney(m.delta * m.unit_price)}` : '',
                   m.username || ''].filter(Boolean).join(' · ')}
               </Text>
               {m.note ? <Text style={styles.note}>{m.note}</Text> : null}

@@ -1,6 +1,6 @@
 export type DataType = 'text' | 'number' | 'select' | 'bool';
 export type RelationType = 'alternative' | 'kit' | 'accessory' | 'replaced_by';
-export type MovementType = 'initial' | 'in' | 'out' | 'adjust' | 'count';
+export type MovementType = 'initial' | 'in' | 'out' | 'adjust' | 'count' | 'transfer';
 
 export interface Category {
   id: number;
@@ -99,6 +99,22 @@ export interface PartRow {
   manufacturer_name: string | null;
 }
 
+/** Lokacija iz šifrarnika s brojem dijelova i komada na njoj */
+export interface StockLocation {
+  id: number;
+  name: string;
+  note: string | null;
+  parts: number;
+  quantity: number;
+}
+
+/** Količina dijela na jednoj lokaciji ('' = bez lokacije) */
+export interface PartLocation {
+  id: number;
+  location: string;
+  quantity: number;
+}
+
 export interface PartListItem extends PartRow {
   attr_summary: string | null;
   vehicle_count: number;
@@ -161,6 +177,10 @@ export interface Movement {
   current_quantity?: number | null;
   deleted?: number | boolean;
   category_path?: string;
+  location?: string | null;
+  /** samo premještaj: odredište i broj komada (delta je 0) */
+  location_to?: string | null;
+  moved_qty?: number | null;
 }
 
 export interface PartDetail extends PartRow {
@@ -172,6 +192,7 @@ export interface PartDetail extends PartRow {
   relations: RelatedPart[];
   same_oe: SameOePart[];
   movements: Movement[];
+  locations?: PartLocation[];
 }
 
 export interface PartFilter {
@@ -247,6 +268,8 @@ export interface PartInput {
   vehicles?: number[];
   models?: number[];
   oe_numbers?: { oe_number: string; brand: string }[];
+  /** količine po lokaciji (cijeli popis); bez toga zaliha ostaje kakva jest */
+  locations?: { id?: number; location: string; quantity: number }[];
 }
 
 // ================= PRETRAGA VOZILA (/vehicle-parts/vehicles) =================

@@ -32,6 +32,8 @@ export interface Option<T> { value: T; label: string; subtitle?: string | null; 
 export function SelectModal<T>(props: {
   visible: boolean; title: string; options: Option<T>[]; value?: T | null; onSelect: (v: T) => void; onClose: () => void;
   searchPlaceholder?: string; emptyText?: string; header?: ReactNode;
+  /** dopušta upis vrijednosti koje nema na popisu */
+  onNew?: (text: string) => void;
 }) {
   // sadržaj se montira tek kad se prozor otvori, pa pretraga svaki put kreće ispočetka
   return (
@@ -42,9 +44,10 @@ export function SelectModal<T>(props: {
 }
 
 function SelectBody<T>({
-  options, value, onSelect, searchPlaceholder = 'Traži…', emptyText = 'Nema rezultata.', header,
+  options, value, onSelect, searchPlaceholder = 'Traži…', emptyText = 'Nema rezultata.', header, onNew,
 }: {
   options: Option<T>[]; value?: T | null; onSelect: (v: T) => void; searchPlaceholder?: string; emptyText?: string; header?: ReactNode;
+  onNew?: (text: string) => void;
 }) {
   const [q, setQ] = useState('');
   const filtered = useMemo(() => {
@@ -52,16 +55,24 @@ function SelectBody<T>({
     return f ? options.filter((o) => fold(`${o.label} ${o.subtitle || ''}`).includes(f)) : options;
   }, [q, options]);
   const insets = useSafeAreaInsets();
+  const text = q.trim();
+  const canAdd = !!onNew && !!text && !options.some((o) => o.label.toLowerCase() === text.toLowerCase());
   return (
     <>
-      {options.length > 8 ? <SearchBar value={q} onChangeText={setQ} placeholder={searchPlaceholder} style={{ margin: 12 }} /> : null}
+      {options.length > 8 || onNew ? <SearchBar value={q} onChangeText={setQ} placeholder={searchPlaceholder} style={{ margin: 12 }} /> : null}
       {header}
+      {canAdd ? (
+        <Pressable onPress={() => onNew?.(text)} style={({ pressed }) => [st.option, { paddingLeft: 16, gap: 8 }, pressed && { backgroundColor: colors.bg }]}>
+          <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+          <Text style={[st.optionText, { flex: 1, color: colors.primary, fontWeight: '700' }]}>Nova: „{text}”</Text>
+        </Pressable>
+      ) : null}
       <FlatList
         data={filtered}
         keyExtractor={(o, i) => `${String(o.value)}-${i}`}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-        ListEmptyComponent={<Empty>{emptyText}</Empty>}
+        ListEmptyComponent={canAdd ? undefined : <Empty>{emptyText}</Empty>}
         renderItem={({ item }) => {
           const active = item.value === value;
           return (
@@ -88,7 +99,9 @@ export interface FormFieldDef {
   name: string;
   label: string;
   type?: 'text' | 'number' | 'decimal' | 'password' | 'textarea' | 'select';
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; subtitle?: string | null }[];
+  /** select: dopušta i novu vrijednost, upisanu tekstom */
+  allowNew?: boolean;
   required?: boolean;
   placeholder?: string;
   hint?: string;
@@ -99,6 +112,8 @@ type FormProps = {
   visible: boolean; title: string; fields: FormFieldDef[]; onSubmit: (values: Record<string, string>) => void | Promise<void>;
   onClose: () => void; okText?: string; okVariant?: 'primary' | 'green' | 'orange' | 'navy';
   renderExtra?: (values: Record<string, string>) => ReactNode; canSubmit?: (values: Record<string, string>) => boolean;
+  /** promjena jednog polja može postaviti druga (npr. odabir lokacije -> njena količina) */
+  derive?: (name: string, value: string) => Record<string, string>;
 };
 
 /**
@@ -114,7 +129,7 @@ export function FormModal(props: FormProps) {
   );
 }
 
-function FormBody({ fields, onSubmit, onClose, okText = 'Spremi', okVariant = 'primary', renderExtra, canSubmit }: FormProps) {
+function FormBody({ fields, onSubmit, onClose, okText = 'Spremi', okVariant = 'primary', renderExtra, canSubmit, derive }: FormProps) {
   const [values, setValues] = useState<Record<string, string>>(
     () => Object.fromEntries(fields.map((f) => [f.name, f.value === null || f.value === undefined ? '' : String(f.value)])),
   );
@@ -122,7 +137,7 @@ function FormBody({ fields, onSubmit, onClose, okText = 'Spremi', okVariant = 'p
   const [picker, setPicker] = useState<FormFieldDef | null>(null);
   const insets = useSafeAreaInsets();
 
-  const set = (name: string, v: string) => setValues((cur) => ({ ...cur, [name]: v }));
+  const set = (name: string, v: string) => setValues((cur) => ({ ...cur, [name]: v, ...derive?.(name, v) }));
   const submit = async () => {
     for (const f of fields) {
       if (f.required && !values[f.name]?.trim()) return showError(new Error(`Polje „${f.label}” je obavezno.`));
@@ -142,7 +157,7 @@ function FormBody({ fields, onSubmit, onClose, okText = 'Spremi', okVariant = 'p
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
         {fields.map((f, i) => (f.type === 'select' ? (
           <SelectField key={f.name} label={f.label} required={f.required}
-            value={f.options?.find((o) => o.value === values[f.name])?.label} onPress={() => setPicker(f)} />
+            value={f.options?.find((o) => o.value === values[f.name])?.label ?? (f.allowNew ? values[f.name] : undefined)} onPress={() => setPicker(f)} />
         ) : (
           <Field
             key={f.name}
@@ -175,6 +190,8 @@ function FormBody({ fields, onSubmit, onClose, okText = 'Spremi', okVariant = 'p
         value={picker ? values[picker.name] : null}
         onSelect={(v) => { if (picker) set(picker.name, v); setPicker(null); }}
         onClose={() => setPicker(null)}
+        onNew={picker?.allowNew ? (v) => { set(picker.name, v); setPicker(null); } : undefined}
+        searchPlaceholder={picker?.allowNew ? 'Traži ili upiši novo…' : undefined}
       />
     </>
   );
