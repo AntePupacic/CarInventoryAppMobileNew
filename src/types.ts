@@ -201,24 +201,17 @@ export interface PartFilter {
   vehicleTypeId?: number | null;
   vehicleModelId?: number | null;
   vehicleMakeId?: number | null;
+  /** lokacija iz šifrarnika */
+  locationId?: number | null;
   lowStock?: boolean;
   inStock?: boolean;
   priceMin?: number;
   priceMax?: number;
   excludeId?: number | null;
   q?: string;
-  attrFilters?: Record<string, string[]>;
   sort?: string;
   limit?: number;
   offset?: number;
-}
-
-export interface Facet {
-  id: number;
-  name: string;
-  unit: string | null;
-  data_type: DataType;
-  values: { value: string; count: number }[];
 }
 
 export interface Stats {

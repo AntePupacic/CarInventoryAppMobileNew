@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import type {
-  AttributeListItem, Category, DonorVehicleDetail, DonorVehicleInput, DonorVehicleListItem, EffectiveAttribute, Facet, HarvestedPartInput,
+  AttributeListItem, Category, DonorVehicleDetail, DonorVehicleInput, DonorVehicleListItem, EffectiveAttribute, HarvestedPartInput,
   Manufacturer, Movement, MovementFilter, MovementSummary, PartDetail, PartFilter, PartInput, PartListItem, RelationType, Stats, StockLocation,
   VehicleMake, VehicleModel, VehicleSearchResult, VehicleType,
 } from './types';
@@ -327,14 +327,7 @@ export const SORTS: { value: string; label: string }[] = [
 export const MAX_PAGE_PARTS = 500;
 export const MAX_PAGE_MOVEMENTS = 2000;
 
-const cleanFilter = (f: PartFilter) => ({
-  ...f, attrFilters: Object.keys(f.attrFilters || {}).length ? f.attrFilters : undefined,
-});
-
-export const searchParts = (f: PartFilter = {}) => POST<{ rows: PartListItem[]; total: number }>('/parts/search', cleanFilter(f));
-export async function getFacets(f: PartFilter = {}): Promise<Facet[]> {
-  return f.categoryId ? POST('/parts/facets', { ...cleanFilter(f), attrFilters: undefined }) : [];
-}
+export const searchParts = (f: PartFilter = {}) => POST<{ rows: PartListItem[]; total: number }>('/parts/search', f);
 export const getStats = () => GET<Stats>('/parts/stats');
 export const getPart = (id: number) => GET<PartDetail>(`/parts/${id}`);
 
@@ -401,7 +394,7 @@ async function download(method: 'GET' | 'POST', path: string, body?: unknown): P
 }
 /** Excel (.xlsx) s dijelovima prema filteru – izrađuje ga poslužitelj. */
 export const exportPartsExcel = (filter: PartFilter, description: string) =>
-  download('POST', '/export/parts', { filter: cleanFilter({ ...filter, limit: undefined, offset: undefined }), description });
+  download('POST', '/export/parts', { filter: { ...filter, limit: undefined, offset: undefined }, description });
 export const exportMovementsExcel = (filter: MovementFilter, description: string) =>
   download('POST', '/export/stock-movements', { filter, description });
 

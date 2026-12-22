@@ -3,16 +3,15 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { exportPartsExcel, getFacets, getStats, listMakes, listManufacturers, listModels, listTypes, MAX_PAGE_PARTS, searchParts, SORTS } from '@/api';
+import { exportPartsExcel, getStats, listLocations, listMakes, listManufacturers, listModels, listTypes, MAX_PAGE_PARTS, searchParts, SORTS } from '@/api';
 import { shareFile, stampedName, XLSX_MIME, XLSX_UTI } from '@/files';
 import { vehicleLabel, yearsLabel } from '@/logic/labels';
 import { fmtMoney, fmtNum, partsWord } from '@/logic/text';
 import { parsePrice, useApi, useCategoryTree, usePaged, usePartFilter, usePermissions, useStore } from '@/store';
-import type { Facet } from '@/types';
 import { HeaderMenu, type MenuItem } from './HeaderMenu';
 import { SelectModal, Sheet } from './modals';
 import { PartRow } from './parts';
-import { Button, Checkbox, Chip, colors, Empty, Field, IconButton, Label, SearchBar, Segmented, SelectField, showError } from './ui';
+import { Button, Chip, colors, Empty, Field, IconButton, Label, SearchBar, Segmented, SelectField, showError } from './ui';
 
 const PAGE = 50;
 
@@ -24,11 +23,9 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
   const { isAdmin, canEdit } = usePermissions();
   const {
     q, setQ, manufacturerId, setManufacturer, lowStock, setLowStock, inStock, setInStock,
-    priceMin, priceMax, setPriceRange, vehicleMake, vehicleModel, vehicleType, setVehicleMake, clearFilters,
+    priceMin, priceMax, setPriceRange, vehicleMake, vehicleModel, vehicleType, setVehicleMake, location, setLocation, clearFilters,
   } = useStore();
-  const [attrFilters, setAttrFilters] = useState<Record<string, string[]>>({});
-  const filter = usePartFilter(categoryId, attrFilters);
-
+  const filter = usePartFilter(categoryId);
 
   const cat = categoryId ? tree.byId.get(categoryId) : undefined;
   const children = cat ? cat.children : tree.roots;
@@ -42,27 +39,15 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
   const manufacturers = useApi(listManufacturers, []).data ?? [];
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const facets: Facet[] = useApi(filtersOpen && categoryId ? () => getFacets(filter) : null, [filtersOpen, categoryId, filter]).data ?? [];
-  const activeFacetCount = Object.values(attrFilters).reduce((s, v) => s + v.length, 0);
   const mfrName = manufacturers.find((m) => m.id === manufacturerId)?.name;
   const vehicleName = [vehicleMake?.name, vehicleModel?.name, vehicleType?.name].filter(Boolean).join(' ');
   const priceLabel = priceRangeLabel(priceMin, priceMax);
   const filterCount = (manufacturerId ? 1 : 0) + (lowStock ? 1 : 0) + (inStock ? 1 : 0) + (vehicleName ? 1 : 0)
-    + (priceLabel ? 1 : 0) + activeFacetCount;
+    + (priceLabel ? 1 : 0) + (location ? 1 : 0);
 
   const openPart = useCallback((id: number) => router.push({ pathname: '/part/[id]', params: { id: String(id) } }), []);
 
-  const toggleFacet = (attrId: number, value: string) => {
-    setAttrFilters((cur) => {
-      const set = new Set(cur[attrId] || []);
-      if (set.has(value)) set.delete(value); else set.add(value);
-      const next = { ...cur };
-      if (set.size) next[attrId] = [...set]; else delete next[attrId];
-      return next;
-    });
-  };
-
-  const description = async () => {
+  const description = () => {
     const parts: string[] = [];
     if (cat) parts.push(`Kategorija: ${tree.path(cat.id).map((c) => c.name).join(' › ')}`);
     if (q) parts.push(`Pretraga: „${q}”`);
@@ -71,19 +56,14 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
     if (lowStock) parts.push('Samo niska zaliha');
     if (inStock) parts.push('Samo na zalihi');
     if (priceLabel) parts.push(`Cijena: ${priceLabel}`);
-    if (activeFacetCount && categoryId) {
-      for (const f of await getFacets(filter)) {
-        const vals = attrFilters[f.id];
-        if (vals?.length) parts.push(`${f.name}: ${vals.map((v) => (f.data_type === 'bool' ? (v === '1' ? 'Da' : 'Ne') : v)).join(', ')}`);
-      }
-    }
+    if (location) parts.push(`Lokacija: ${location.name}`);
     return parts.join('; ');
   };
 
   const exportExcel = async () => {
     setExporting(true);
     try {
-      const bytes = await exportPartsExcel(filter, await description());
+      const bytes = await exportPartsExcel(filter, description());
       await shareFile(stampedName('inventar-dijelova', 'xlsx'), bytes, XLSX_MIME, XLSX_UTI);
     } catch (e) {
       showError(e);
@@ -147,7 +127,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
           {mfrName ? <Chip label={mfrName} tone="blue" onRemove={() => setManufacturer(null)} /> : null}
           {vehicleName ? <Chip label={vehicleName} icon="car-outline" tone="blue" onRemove={() => setVehicleMake(null)} /> : null}
           {priceLabel ? <Chip label={priceLabel} tone="gray" onRemove={() => setPriceRange('', '')} /> : null}
-          {activeFacetCount ? <Chip label={`Karakteristike (${activeFacetCount})`} tone="violet" onRemove={() => setAttrFilters({})} /> : null}
+          {location ? <Chip label={location.name} icon="location-outline" tone="violet" onRemove={() => setLocation(null)} /> : null}
         </View>
       ) : null}
     </View>
@@ -217,12 +197,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
         visible={filtersOpen}
         onClose={() => setFiltersOpen(false)}
         manufacturers={manufacturers.map((m) => ({ value: m.id, label: m.name, subtitle: `${m.part_count} ${partsWord(m.part_count)}` }))}
-        facets={facets}
-        attrFilters={attrFilters}
-        toggleFacet={toggleFacet}
-        clearFacets={() => setAttrFilters({})}
-        clearAll={filterCount > 0 ? () => { clearFilters(); setAttrFilters({}); } : undefined}
-        hasCategory={!!categoryId}
+        clearAll={filterCount > 0 ? clearFilters : undefined}
         total={total}
       />
     </View>
@@ -250,17 +225,18 @@ type StockMode = 'all' | 'in' | 'low';
 
 function FiltersSheet(props: {
   visible: boolean; onClose: () => void; manufacturers: { value: number; label: string; subtitle: string }[];
-  facets: Facet[]; attrFilters: Record<string, string[]>;
-  toggleFacet: (attrId: number, value: string) => void; clearFacets: () => void; clearAll?: () => void; hasCategory: boolean; total: number;
+  clearAll?: () => void; total: number;
 }) {
   const st = useStore();
-  const [picker, setPicker] = useState<'mfr' | 'sort' | 'make' | 'model' | 'type' | null>(null);
+  const [picker, setPicker] = useState<'mfr' | 'sort' | 'location' | 'make' | 'model' | 'type' | null>(null);
   const insets = useSafeAreaInsets();
   const makeId = st.vehicleMake?.id;
   const modelId = st.vehicleModel?.id;
   const makes = useApi(props.visible ? listMakes : null, [props.visible]).data ?? [];
   const models = useApi(props.visible && makeId ? () => listModels(makeId) : null, [props.visible, makeId]).data ?? [];
   const types = useApi(props.visible && modelId ? () => listTypes(modelId) : null, [props.visible, modelId]).data ?? [];
+
+  const locations = useApi(props.visible ? listLocations : null, [props.visible]).data ?? [];
 
   const stockMode: StockMode = st.lowStock ? 'low' : st.inStock ? 'in' : 'all';
   const setStockMode = (m: StockMode) => {
@@ -280,6 +256,8 @@ function FiltersSheet(props: {
         <SelectField label="Sortiraj" value={SORTS.find((s) => s.value === st.sort)?.label} onPress={() => setPicker('sort')} />
         <SelectField label="Proizvođač" value={props.manufacturers.find((m) => m.value === st.manufacturerId)?.label}
           placeholder="Svi proizvođači" onPress={() => setPicker('mfr')} onClear={() => st.setManufacturer(null)} />
+
+        <SelectField label="Lokacija" value={st.location?.name} placeholder="Sve lokacije" onPress={() => setPicker('location')} onClear={() => st.setLocation(null)} />
 
         <Label>Zaliha</Label>
         <Segmented<StockMode>
@@ -308,35 +286,9 @@ function FiltersSheet(props: {
           <SelectField value={st.vehicleType?.name} placeholder="Svi motori / izvedbe" onPress={() => setPicker('type')} onClear={() => st.setVehicleType(null)} />
         ) : null}
 
-
         {props.clearAll ? (
           <Button title="Očisti sve filtere" variant="ghost" small onPress={props.clearAll} style={{ marginTop: 12, alignSelf: 'flex-start' }} />
         ) : null}
-
-        {props.hasCategory ? (
-          <View style={{ marginTop: 16 }}>
-            <View style={styles.facetHead}>
-              <Label style={{ marginBottom: 0 }}>Karakteristike</Label>
-              {Object.keys(props.attrFilters).length ? <Button title="Očisti" variant="ghost" small onPress={props.clearFacets} /> : null}
-            </View>
-            {props.facets.length ? props.facets.map((f) => (
-              <View key={f.id} style={styles.facet}>
-                <Text style={styles.facetTitle}>{f.name}{f.unit ? <Text style={{ color: colors.muted }}> ({f.unit})</Text> : null}</Text>
-                {f.values.map((v) => (
-                  <Checkbox
-                    key={v.value}
-                    label={f.data_type === 'bool' ? (v.value === '1' ? 'Da' : 'Ne') : v.value}
-                    value={(props.attrFilters[f.id] || []).includes(v.value)}
-                    onChange={() => props.toggleFacet(f.id, v.value)}
-                    right={<Text style={{ color: colors.muted }}>{v.count}</Text>}
-                  />
-                ))}
-              </View>
-            )) : <Empty>Nema karakteristika za filtriranje u ovoj kategoriji.</Empty>}
-          </View>
-        ) : (
-          <Text style={styles.hint}>Filteri po karakteristikama (npr. promjer, napon) dostupni su kad odaberete kategoriju.</Text>
-        )}
       </ScrollView>
       <SelectModal
         visible={picker === 'mfr'}
@@ -345,6 +297,16 @@ function FiltersSheet(props: {
         value={st.manufacturerId}
         onSelect={(v) => { st.setManufacturer(v); setPicker(null); }}
         onClose={() => setPicker(null)}
+      />
+      <SelectModal
+        visible={picker === 'location'}
+        title="Lokacija"
+        options={locations.map((l) => ({ value: l.id, label: l.name, subtitle: [l.note, l.parts ? `${l.parts} ${partsWord(l.parts)}, ${fmtNum(l.quantity)} kom` : 'prazna'].filter(Boolean).join(' · ') }))}
+        value={st.location?.id}
+        onSelect={(v) => { st.setLocation({ id: v, name: locations.find((l) => l.id === v)?.name ?? '' }); setPicker(null); }}
+        onClose={() => setPicker(null)}
+        searchPlaceholder="Traži lokaciju…"
+        emptyText="Nema lokacija."
       />
       <SelectModal
         visible={picker === 'sort'}
@@ -419,10 +381,6 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
   },
   fabText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  facetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  facet: { backgroundColor: colors.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  facetTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
-  hint: { color: colors.muted, fontSize: 13, marginTop: 16 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   dash: { color: colors.muted, fontSize: 16, marginTop: 12 },
 });
