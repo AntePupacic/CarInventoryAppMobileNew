@@ -2,10 +2,11 @@ import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BackButton } from '@/components/BackButton';
 import { LoginScreen } from '@/components/LoginScreen';
 import { Button, colors, Empty, Loading } from '@/components/ui';
 import { useStore } from '@/store';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { isUnavailable, SERVER_UNAVAILABLE } from '@/api';
 
 export default function RootLayout() {
@@ -42,9 +43,10 @@ export default function RootLayout() {
             headerTintColor: '#fff',
             headerTitleStyle: { fontWeight: '700' },
             contentStyle: { backgroundColor: colors.bg },
+            ...(Platform.OS === 'web' ? { headerLeft: () => <BackButton /> } : {}),
           }}
         >
-          <Stack.Screen name="index" options={{ title: 'Auto dijelovi Bogdan' }} />
+          <Stack.Screen name="index" options={{ title: 'Auto dijelovi Bogdan', headerLeft: undefined }} />
           <Stack.Screen name="category/[id]" options={{ title: 'Kategorija' }} />
           <Stack.Screen name="part/[id]" options={{ title: 'Dio' }} />
           <Stack.Screen name="part/edit" options={{ title: 'Dio' }} />
