@@ -8,7 +8,7 @@ import { StockCountModal, StockMoveModal } from '@/components/StockDialogs';
 import {
   Button, Card, colors, confirm, Empty, KV, Label, Loading, Muted, notify, SearchBar, SectionTitle, showError, StockBadge, Tag,
 } from '@/components/ui';
-import { addRelation, ApiError, deletePart, deleteRelation, getPart, searchParts, setShowOnWeb } from '@/api';
+import { addRelation, ApiError, deletePart, deleteRelation, getPart, searchParts } from '@/api';
 import { DONOR_CATEGORY, formatAttrValue, MOVEMENT_TYPES, partTitle, RELATION_TYPES, vehicleLabel, yearsLabel } from '@/logic/labels';
 import { fmtDateTime, fmtDelta, fmtMoney, fmtNum } from '@/logic/text';
 import { useApi, useDebounced, usePermissions, useStore } from '@/store';
@@ -50,15 +50,6 @@ export default function PartScreen() {
   const isDonor = p.category_path[0]?.name === DONOR_CATEGORY;
   const openPart = (pid: number) => router.push({ pathname: '/part/[id]', params: { id: String(pid) } });
 
-  const toggleWeb = async () => {
-    try {
-      const r = await setShowOnWeb(p.id, !p.show_on_web);
-      reload();
-      bump();
-      notify(r.show_on_web ? 'Dio se prikazuje na webu.' : 'Dio je sakriven s weba.');
-    } catch (e) { showError(e); }
-  };
-
   const remove = async () => {
     if (!(await confirm(`Obrisati dio „${p.name}” (${p.article_no || 'bez broja'})? Brišu se i sve njegove veze i vozila; povijest zalihe ostaje sačuvana.`))) return;
     try {
@@ -79,12 +70,9 @@ export default function PartScreen() {
               ...(isDonor
                 ? [{ label: 'Skinuti dijelovi', icon: 'car-sport-outline' as const, onPress: () => router.push({ pathname: '/donors/[id]', params: { id: String(p.id) } }) }]
                 : []),
-              // uređivanje, web i brisanje – samo administrator; duplikat (novi dio) smije i djelatnik
+              // uređivanje i brisanje – samo administrator; duplikat (novi dio) smije i djelatnik
               ...(isAdmin ? [
                 { label: 'Uredi', icon: 'create-outline' as const, onPress: () => router.push({ pathname: '/part/edit', params: { id: String(p.id) } }) },
-                p.show_on_web
-                  ? { label: 'Sakrij s weba', icon: 'eye-off-outline' as const, onPress: toggleWeb }
-                  : { label: 'Prikaži na webu', icon: 'globe-outline' as const, onPress: toggleWeb },
               ] : []),
               ...(canEdit ? [{ label: 'Dupliciraj', icon: 'copy-outline' as const, onPress: () => router.push({ pathname: '/part/edit', params: { copyOf: String(p.id) } }) }] : []),
               ...(isAdmin ? [{ label: 'Obriši', icon: 'trash-outline' as const, onPress: remove, destructive: true }] : []),
@@ -108,10 +96,6 @@ export default function PartScreen() {
             <Fact label="Min. zaliha" value={fmtNum(p.min_quantity)} />
             <Fact label="Lokacija" value={p.location || '—'} />
             <Fact label="EAN" value={p.ean || '—'} />
-            <Pressable style={styles.fact} onPress={toggleWeb} disabled={!isAdmin} accessibilityRole="button" accessibilityLabel="Promijeni prikaz na webu">
-              <Text style={styles.factLabel}>Na webu</Text>
-              <Tag label={p.show_on_web ? 'Prikazan' : 'Skriven'} tone={p.show_on_web ? 'green' : 'gray'} />
-            </Pressable>
           </View>
           {p.description ? <Text style={styles.desc}>{p.description}</Text> : null}
           {canEdit ? (

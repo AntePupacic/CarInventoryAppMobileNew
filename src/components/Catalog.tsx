@@ -23,7 +23,7 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
   const bump = useStore((s) => s.bump);
   const { isAdmin, canEdit } = usePermissions();
   const {
-    q, setQ, manufacturerId, setManufacturer, lowStock, setLowStock, inStock, setInStock, showOnWeb, setShowOnWeb,
+    q, setQ, manufacturerId, setManufacturer, lowStock, setLowStock, inStock, setInStock,
     priceMin, priceMax, setPriceRange, vehicleMake, vehicleModel, vehicleType, setVehicleMake, clearFilters,
   } = useStore();
   const [attrFilters, setAttrFilters] = useState<Record<string, string[]>>({});
@@ -47,9 +47,8 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
   const mfrName = manufacturers.find((m) => m.id === manufacturerId)?.name;
   const vehicleName = [vehicleMake?.name, vehicleModel?.name, vehicleType?.name].filter(Boolean).join(' ');
   const priceLabel = priceRangeLabel(priceMin, priceMax);
-  const webLabel = showOnWeb === true ? 'Na webu' : showOnWeb === false ? 'Skriveno s weba' : '';
   const filterCount = (manufacturerId ? 1 : 0) + (lowStock ? 1 : 0) + (inStock ? 1 : 0) + (vehicleName ? 1 : 0)
-    + (priceLabel ? 1 : 0) + (webLabel ? 1 : 0) + activeFacetCount;
+    + (priceLabel ? 1 : 0) + activeFacetCount;
 
   const openPart = useCallback((id: number) => router.push({ pathname: '/part/[id]', params: { id: String(id) } }), []);
 
@@ -72,7 +71,6 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
     if (lowStock) parts.push('Samo niska zaliha');
     if (inStock) parts.push('Samo na zalihi');
     if (priceLabel) parts.push(`Cijena: ${priceLabel}`);
-    if (webLabel) parts.push(`Web: ${webLabel}`);
     if (activeFacetCount && categoryId) {
       for (const f of await getFacets(filter)) {
         const vals = attrFilters[f.id];
@@ -149,7 +147,6 @@ export function Catalog({ categoryId }: { categoryId: number | null }) {
           {mfrName ? <Chip label={mfrName} tone="blue" onRemove={() => setManufacturer(null)} /> : null}
           {vehicleName ? <Chip label={vehicleName} icon="car-outline" tone="blue" onRemove={() => setVehicleMake(null)} /> : null}
           {priceLabel ? <Chip label={priceLabel} tone="gray" onRemove={() => setPriceRange('', '')} /> : null}
-          {webLabel ? <Chip label={webLabel} tone="gray" onRemove={() => setShowOnWeb(null)} /> : null}
           {activeFacetCount ? <Chip label={`Karakteristike (${activeFacetCount})`} tone="violet" onRemove={() => setAttrFilters({})} /> : null}
         </View>
       ) : null}
@@ -249,7 +246,6 @@ function priceRangeLabel(min: string, max: string): string {
 }
 
 type StockMode = 'all' | 'in' | 'low';
-type WebMode = 'all' | 'yes' | 'no';
 
 function FiltersSheet(props: {
   visible: boolean; onClose: () => void; manufacturers: { value: number; label: string; subtitle: string }[];
@@ -271,7 +267,6 @@ function FiltersSheet(props: {
     else if (m === 'in') st.setInStock(true);
     else { st.setLowStock(false); st.setInStock(false); }
   };
-  const webMode: WebMode = st.showOnWeb === true ? 'yes' : st.showOnWeb === false ? 'no' : 'all';
 
   return (
     <Sheet
@@ -312,12 +307,6 @@ function FiltersSheet(props: {
           <SelectField value={st.vehicleType?.name} placeholder="Svi motori / izvedbe" onPress={() => setPicker('type')} onClear={() => st.setVehicleType(null)} />
         ) : null}
 
-        <Label>Prikaz na webu</Label>
-        <Segmented<WebMode>
-          options={[{ value: 'all', label: 'Svi' }, { value: 'yes', label: 'Na webu' }, { value: 'no', label: 'Skriveni' }]}
-          value={webMode}
-          onChange={(m) => st.setShowOnWeb(m === 'all' ? null : m === 'yes')}
-        />
 
         {props.clearAll ? (
           <Button title="Očisti sve filtere" variant="ghost" small onPress={props.clearAll} style={{ marginTop: 12, alignSelf: 'flex-start' }} />

@@ -15,8 +15,6 @@ interface State {
   manufacturerId: number | null;
   lowStock: boolean;
   inStock: boolean;
-  /** null = svi, true = samo na webu, false = samo skriveni */
-  showOnWeb: boolean | null;
   /** raspon cijene kako je upisan (prazno = bez ograničenja) */
   priceMin: string;
   priceMax: string;
@@ -29,7 +27,6 @@ interface State {
   setManufacturer: (id: number | null) => void;
   setLowStock: (v: boolean) => void;
   setInStock: (v: boolean) => void;
-  setShowOnWeb: (v: boolean | null) => void;
   setPriceRange: (min: string, max: string) => void;
   setVehicleMake: (v: NamedRef | null) => void;
   setVehicleModel: (v: NamedRef | null) => void;
@@ -59,8 +56,8 @@ export function usePermissions() {
 export interface NamedRef { id: number; name: string }
 
 /** filteri bez pretrage i sortiranja */
-const emptyFilters: Pick<State, 'manufacturerId' | 'lowStock' | 'inStock' | 'showOnWeb' | 'priceMin' | 'priceMax' | 'vehicleMake' | 'vehicleModel' | 'vehicleType'> = {
-  manufacturerId: null, lowStock: false, inStock: false, showOnWeb: null, priceMin: '', priceMax: '',
+const emptyFilters: Pick<State, 'manufacturerId' | 'lowStock' | 'inStock' | 'priceMin' | 'priceMax' | 'vehicleMake' | 'vehicleModel' | 'vehicleType'> = {
+  manufacturerId: null, lowStock: false, inStock: false, priceMin: '', priceMax: '',
   vehicleMake: null, vehicleModel: null, vehicleType: null,
 };
 const resetFilters = { q: '', ...emptyFilters };
@@ -78,7 +75,6 @@ export const useStore = create<State>()((set, get) => ({
   // niska zaliha i "samo na zalihi" međusobno se isključuju
   setLowStock: (lowStock) => set(lowStock ? { lowStock, inStock: false } : { lowStock }),
   setInStock: (inStock) => set(inStock ? { inStock, lowStock: false } : { inStock }),
-  setShowOnWeb: (showOnWeb) => set({ showOnWeb }),
   setPriceRange: (priceMin, priceMax) => set({ priceMin, priceMax }),
   setVehicleMake: (vehicleMake) => set({ vehicleMake, vehicleModel: null, vehicleType: null }),
   setVehicleModel: (vehicleModel) => set({ vehicleModel, vehicleType: null }),
@@ -220,7 +216,7 @@ export function usePaged<R, X>(
 /** Filter dijelova iz globalnih filtera (+ kategorija i fasetni filteri ekrana). */
 export function usePartFilter(categoryId: number | null, attrFilters: Record<string, string[]>): PartFilter {
   const s = useStore(useShallow((s) => ({
-    q: s.q, manufacturerId: s.manufacturerId, lowStock: s.lowStock, inStock: s.inStock, showOnWeb: s.showOnWeb, sort: s.sort,
+    q: s.q, manufacturerId: s.manufacturerId, lowStock: s.lowStock, inStock: s.inStock, sort: s.sort,
     priceMin: s.priceMin, priceMax: s.priceMax,
     makeId: s.vehicleMake?.id, modelId: s.vehicleModel?.id, typeId: s.vehicleType?.id,
   })));
@@ -230,11 +226,10 @@ export function usePartFilter(categoryId: number | null, attrFilters: Record<str
   return useMemo(() => ({
     categoryId, attrFilters, q: dq, manufacturerId: s.manufacturerId, lowStock: s.lowStock, sort: s.sort,
     inStock: s.inStock || undefined,
-    showOnWeb: s.showOnWeb ?? undefined,
     priceMin, priceMax,
     vehicleTypeId: s.typeId, vehicleModelId: s.typeId ? undefined : s.modelId,
     vehicleMakeId: s.typeId || s.modelId ? undefined : s.makeId,
-  }), [categoryId, attrFilters, dq, s.manufacturerId, s.lowStock, s.sort, s.inStock, s.showOnWeb, priceMin, priceMax, s.typeId, s.modelId, s.makeId]);
+  }), [categoryId, attrFilters, dq, s.manufacturerId, s.lowStock, s.sort, s.inStock, priceMin, priceMax, s.typeId, s.modelId, s.makeId]);
 }
 
 /** "1.234,50" / "1234.5" → broj; prazno ili neispravno → undefined */

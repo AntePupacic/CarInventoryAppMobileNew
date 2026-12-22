@@ -93,8 +93,6 @@ export interface PartRow {
   min_quantity: number;
   location: string | null;
   image: string | null;
-  /** prikaz na javnoj web stranici */
-  show_on_web: boolean;
   created_at: string;
   updated_at: string;
   category_name: string | null;
@@ -184,8 +182,6 @@ export interface PartFilter {
   vehicleMakeId?: number | null;
   lowStock?: boolean;
   inStock?: boolean;
-  /** true = samo prikazani na webu, false = samo skriveni */
-  showOnWeb?: boolean;
   priceMin?: number;
   priceMax?: number;
   excludeId?: number | null;
@@ -247,8 +243,6 @@ export interface PartInput {
   min_quantity?: string | number;
   location?: string;
   image?: string | null;
-  /** prikaz na javnoj web stranici */
-  show_on_web?: boolean;
   attributes?: Record<string, string>;
   vehicles?: number[];
   models?: number[];

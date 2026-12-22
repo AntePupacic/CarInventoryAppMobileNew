@@ -148,7 +148,6 @@ function deleteWarning(p: CategoryDeletePreview): string {
   if (p.parts) {
     lines.push('', 'Rizici:');
     if (p.in_stock) lines.push(`• ${fmtNum(p.in_stock)} ${partsWord(p.in_stock)} još ima na zalihi (${fmtNum(p.quantity)} kom, vrijednost ${fmtMoney(p.value)}) – zaliha se otpisuje na 0`);
-    if (p.on_web) lines.push(`• ${fmtNum(p.on_web)} ${partsWord(p.on_web)} nestaje s web stranice`);
     lines.push('• brišu se i slike, OE brojevi, vozila, karakteristike i veze tih dijelova');
     lines.push('• povijest zaliha ostaje (kao otpis)');
   }

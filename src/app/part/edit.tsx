@@ -59,7 +59,6 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
       location: src?.location ?? '',
       description: src?.description ?? '',
       image: copy ? null : src?.image ?? null,
-      show_on_web: src?.show_on_web ?? true,
       attrs: Object.fromEntries((src?.attributes || []).filter((a) => a.value !== null).map((a) => [String(a.id), String(a.value)])),
       vehicles: new Map<string, string>([
         ...(src?.models || []).map((m) => [`m${m.id}`, `${m.make_name} ${m.name} – svi motori`] as [string, string]),
@@ -78,7 +77,6 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
   const [manufacturerId, setManufacturerId] = useState<number | null>(initial.manufacturer_id);
   const [categoryId, setCategoryId] = useState<number | null>(initial.category_id);
   const [image, setImage] = useState<string | null>(initial.image);
-  const [showOnWeb, setShowOnWeb] = useState<'1' | '0'>(initial.show_on_web ? '1' : '0');
   const [attrs, setAttrs] = useState<Record<string, string>>(initial.attrs);
   const [vehicles, setVehicles] = useState(initial.vehicles);
   const [oe, setOe] = useState(initial.oe);
@@ -119,7 +117,6 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
         category_id: categoryId,
         manufacturer_id: manufacturerId,
         image,
-        show_on_web: showOnWeb === '1',
         attributes: Object.fromEntries(Object.entries(attrs).filter(([k]) => valid.has(k))),
         vehicles: keys.filter((k) => k[0] === 't').map((k) => Number(k.slice(1))),
         models: keys.filter((k) => k[0] === 'm').map((k) => Number(k.slice(1))),
@@ -214,9 +211,6 @@ function PartForm({ src, copyOf, defaultCategoryId }: { src: PartDetail | null; 
             </View>
           )}
           <Field label="Opis" value={form.description} onChangeText={set('description')} multiline />
-          <Text style={styles.attrLabel}>Prikaz na webu</Text>
-          <Segmented options={[{ value: '1', label: 'Da, prikaži' }, { value: '0', label: 'Ne, sakrij' }]} value={showOnWeb} onChange={setShowOnWeb} />
-          <Muted>Na web stranici se prikazuju samo dijelovi koji su na zalihi i imaju „Da”.</Muted>
         </Card>
 
         <SectionTitle>Specifikacija</SectionTitle>

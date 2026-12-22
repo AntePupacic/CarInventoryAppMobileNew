@@ -251,7 +251,7 @@ export async function saveCategory(c: { id?: number | null; name: string; parent
   };
   return idOf(c.id ? await PUT(`/categories/${c.id}`, body) : await POST('/categories', body));
 }
-export interface CategoryDeletePreview { name: string; subcategories: number; parts: number; quantity: number; value: number; in_stock: number; on_web: number }
+export interface CategoryDeletePreview { name: string; subcategories: number; parts: number; quantity: number; value: number; in_stock: number }
 export const categoryDeletePreview = (id: number) => GET<CategoryDeletePreview>(`/categories/${id}/delete-preview`);
 /** Briše kategoriju, sve njene podkategorije i sve dijelove u njima; vraća broj obrisanih dijelova. */
 export const deleteCategory = async (id: number) => (await DEL<{ deletedParts?: number }>(`/categories/${id}`))?.deletedParts ?? 0;
@@ -343,14 +343,11 @@ export async function savePart(d: PartInput): Promise<number> {
   const body = {
     article_no: d.article_no, name: d.name, category_id: d.category_id, manufacturer_id: d.manufacturer_id ?? null,
     description: d.description, ean: d.ean, price: num(d.price), quantity: num(d.quantity), min_quantity: num(d.min_quantity),
-    location: d.location, image: d.image ?? null, show_on_web: d.show_on_web, attributes: d.attributes, vehicles: d.vehicles, models: d.models, oe_numbers: d.oe_numbers,
+    location: d.location, image: d.image ?? null, attributes: d.attributes, vehicles: d.vehicles, models: d.models, oe_numbers: d.oe_numbers,
   };
   return idOf(d.id ? await PUT(`/parts/${d.id}`, body) : await POST('/parts', body));
 }
 export const deletePart = (id: number) => ok(DEL(`/parts/${id}`));
-/** Uključi/isključi prikaz dijela na javnoj web stranici */
-export const setShowOnWeb = (id: number, show: boolean) =>
-  PATCH<{ id: number; show_on_web: boolean }>(`/parts/${id}/web`, { show_on_web: show });
 
 // ================= ZALIHA =================
 export async function adjustStock(partId: number, delta: number, note?: string): Promise<number> {
